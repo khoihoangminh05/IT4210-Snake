@@ -102,6 +102,27 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 | PG13 / PG14 | GPIO ra | (trên kit) LED LD3 xanh lá / LD4 đỏ |
 | PA9 / PA10 | USART1 TX / RX | (trên kit) cổng COM ảo của ST-LINK |
 
+### Quy ước màu dây
+
+Cả nhóm dùng chung bảng màu dưới đây. Nhìn màu là biết dây nào đi đâu, lắp lại hay kiểm tra chập đều nhanh. Quan trọng nhất là **không bao giờ nhầm 3V với 5V**.
+
+| Màu dây | Tín hiệu | Từ (module) | Đến (kit) |
+|--|--|--|--|
+| ⚫ **Đen** | GND (mass chung) | GND của joystick, buzzer, motor | **GND** |
+| 🔴 **Đỏ** | Nguồn **3V** | +5V/VCC joystick, VCC buzzer | **3V** |
+| 🟠 **Cam** | Nguồn **5V** (chỉ cho motor) | VCC module motor | **5V** |
+| 🟡 **Vàng** | Trục X joystick (analog) | VRx | **PC3** |
+| 🟢 **Xanh lá** | Trục Y joystick (analog) | VRy | **PA5** |
+| ⚪ **Trắng** | Nút nhấn joystick | SW | **PG2** |
+| 🔵 **Xanh dương** | PWM còi | I/O buzzer | **PB4** |
+| 🟣 **Tím** | PWM motor rung | IN module motor | **PB7** |
+
+Nguyên tắc:
+- **Đỏ = 3V, cam = 5V.** Không dùng dây đỏ cho 5V. Khi dùng breadboard thì dán nhãn "3V" và "5V" lên 2 đường nguồn.
+- **Rút USB trước khi cắm hoặc rút dây.**
+- Hết dây đúng màu thì dùng màu khác, nhưng dán băng dính ghi tên tín hiệu lên 2 đầu dây.
+- **Jumper trên kit**: CN4 phải có 2 jumper (chân 1-2 và 3-4); JP3 (IDD) phải có jumper. Xem mục "Vấn đề gặp phải" bên dưới.
+
 Các chân trên đã được đối chiếu để **không trùng** với chân mà kit đang dùng cho LCD, SDRAM, touch và gyro. Riêng PG2 là FMC_A12 nhưng SDRAM trên kit chỉ dùng A0–A11, nên PG2 dùng tự do được.
 
 Mạch motor rung khi không dùng module (bắt buộc có diode chống dòng ngược):
