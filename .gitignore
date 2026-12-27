@@ -1,0 +1,13 @@
+Debug/
+Release/
+build_cli/
+tests/test_snake_engine
+tests/render_screens
+tests/screens/
+*.o
+*.su
+*.d
+.settings/language.settings.xml
+*.hex
+*.launch
+.cubemx_gen.txt
