@@ -213,6 +213,45 @@ int main(int argc, char **argv)
   app.settings.theme = THEME_NEON;
   run(16, 1);                      shot("17_play_neon_obstacles");
 
+  /* Wrap mode (Cyber theme) */
+  app.screen = SCR_MENU;
+  app.game_valid = 0;
+  app.settings.mode = MODE_WRAP;
+  app.settings.level = LEVEL_NORMAL;
+  app.settings.theme = THEME_CYBER;
+  app.menu_sel = MI_PLAY;
+  send(IN_BTN, BTN_SW, 0, 0, 0);
+  run(2300, 0);
+  run(9000, 1);                    shot("13_play_wrap");
+
+  /* Campaign mode (Forest theme): play until stage 2 */
+  app.screen = SCR_MENU;
+  app.game_valid = 0;
+  app.settings.mode = MODE_CAMPAIGN;
+  app.settings.theme = THEME_FOREST;
+  app.menu_sel = MI_PLAY;
+  send(IN_BTN, BTN_SW, 0, 0, 0);
+  run(2300, 0);
+  for (int i = 0; i < 3000 && app.game.stage < 1 && app.screen != SCR_CRASH; i++) run(16, 1);
+  run(300, 0);                     shot("14_campaign_stage_clear");
+  run(2200, 0);
+  run(4000, 1);                    shot("18_play_campaign");
+  app.settings.theme = THEME_LAVA;
+  run(16, 1);                      shot("19_theme_lava");
+  app.settings.theme = THEME_OCEAN;
+  run(16, 1);                      shot("20_theme_ocean");
+  app.settings.theme = THEME_AMBER;
+  run(16, 1);                      shot("21_theme_amber");
+
+  /* per-mode high score tab */
+  app.screen = SCR_MENU;
+  app.game_valid = 0;
+  app.settings.mode = MODE_WRAP;
+  app.settings.theme = THEME_NEON;
+  app.menu_sel = MI_SCORES;
+  send(IN_BTN, BTN_SW, 0, 0, 0);
+  run(50, 0);                      shot("22_scores_wrap");
+
   if (log_file) fclose(log_file);
   return 0;
 }

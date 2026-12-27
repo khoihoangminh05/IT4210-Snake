@@ -161,11 +161,6 @@ void display_swap(void)
   s_back = t;
 }
 
-void display_off(void)
-{
-  BSP_LCD_DisplayOff();
-}
-
 void display_ltdc_irq(void)
 {
   if (LTDC->ISR & LTDC_ISR_RRIF)

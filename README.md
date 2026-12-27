@@ -12,7 +12,7 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 - hình ảnh mượt, phản hồi tức thì;
 - âm thanh và rung theo từng sự kiện;
 - lưu điểm cao khi mất điện;
-- tiết kiệm năng lượng (Sleep / Standby) và có màn hình chẩn đoán phần cứng.
+- CPU tự ngủ khi rảnh (Sleep) và có màn hình chẩn đoán phần cứng.
 
 **Hướng tiếp cận:**
 - **Joystick analog 2 trục** đọc bằng ADC1 + DMA vòng (CPU không phải chờ chuyển đổi). Tín hiệu được lọc trung bình, có vùng chết (dead zone) và trễ (hysteresis) để không bị nhảy hướng.
@@ -24,7 +24,11 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 1. **Gameplay:**
    - Lưới 19×22 ô; rắn di chuyển mượt (nội suy giữa 2 ô), có mắt và lưỡi.
    - Mồi thường và mồi thưởng (bonus) có thời hạn; tốc độ tăng dần.
-   - 2 chế độ: *Classic* và *Obstacles* (vật cản thay đổi theo độ khó).
+   - 4 chế độ chơi:
+     - *Classic*: đâm cạnh màn hình là thua (đúng yêu cầu đề);
+     - *Obstacles*: thêm vật cản, bố cục thay đổi theo độ khó;
+     - *Wrap*: đi qua cạnh màn hình thì xuất hiện ở cạnh đối diện, chỉ thua khi tự cắn thân;
+     - *Campaign*: 5 màn (Open Box → Corners → Corridor → Mill → Fortress), ăn đủ 6–10 mồi thì qua màn (+50 điểm), màn sau nhanh hơn.
    - 3 mức độ khó: Easy / Normal / Hard.
 2. **Phản hồi theo yêu cầu đề:**
    - Khi **đâm cạnh màn hình**: còi kêu, motor rung mạnh, LED đỏ sáng, khung viền chớp đỏ và màn hình rung.
@@ -36,14 +40,11 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
    - Vuốt hoặc chạm màn hình cảm ứng.
    - Bàn phím PC qua UART.
 4. **Lưu trữ:**
-   - Top 3 điểm cao và cài đặt nằm ở Flash nội (không mất khi rút điện). Kiểu ghi nối tiếp (append-log) có CRC, chống mòn Flash.
-   - Ván đang tạm dừng được giữ trong Backup SRAM qua chế độ Standby.
-5. **Tiết kiệm năng lượng:**
-   - Không có việc gì làm thì CPU ngủ (Sleep, lệnh WFI).
-   - Ở menu 60 s không thao tác (hoặc giữ nút B1) thì vào **Standby**. Bấm B1 để thức dậy và chơi tiếp đúng ván đang dừng.
+   - **Top 3 điểm cao riêng cho từng chế độ** và cài đặt nằm ở Flash nội (không mất khi rút điện). Kiểu ghi nối tiếp (append-log) có CRC, chống mòn Flash.
+5. **Năng lượng:** không có việc gì làm thì CPU ngủ (Sleep, lệnh WFI); % CPU được đo và hiển thị. Nhóm không dùng Standby vì máy chơi game không chơi nữa thì tắt nguồn.
 6. **Giao diện:**
-   - 2 theme: *Neon Arcade* và *Classic Nokia*.
-   - Màn hình **Diagnostics**: ADC joystick trực tiếp, gyro, touch, heap/stack FreeRTOS, % CPU, FPS, số lần khởi động/Standby, nút test loa và motor.
+   - 7 theme: *Neon*, *Nokia*, *Forest*, *Cyber*, *Lava*, *Ocean*, *Amber*.
+   - Màn hình **Diagnostics**: ADC joystick trực tiếp, gyro, touch, heap/stack FreeRTOS, % CPU, FPS, số lần khởi động, nút test loa và motor.
 
 ## TÁC GIẢ
 
@@ -98,7 +99,7 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 | **PB4** | TIM3_CH1 PWM (tần số = nốt nhạc) | **Buzzer** (+), hoặc chân I/O của module buzzer |
 | **PB7** | TIM4_CH2 PWM 20 kHz (duty = lực rung) | Chân **IN** của module motor (hoặc qua R 1 kΩ vào cực B của transistor) |
 | **5V** | – | VCC module motor (motor ăn dòng ~80 mA, không lấy trực tiếp từ chân GPIO) |
-| PA0 | Nút USER B1, EXTI0 + WKUP | (trên kit) Pause / giữ 1 s vào Standby / đánh thức |
+| PA0 | Nút USER B1, EXTI0 | (trên kit) Chọn / tạm dừng / tiếp tục |
 | PG13 / PG14 | GPIO ra | (trên kit) LED LD3 xanh lá / LD4 đỏ |
 | PA9 / PA10 | USART1 TX / RX | (trên kit) cổng COM ảo của ST-LINK |
 
@@ -138,6 +139,8 @@ Mạch motor rung khi không dùng module (bắt buộc có diode chống dòng 
  GND ────────────────┘
 ```
 
+Motor rung ERM cần khoảng 60–70 % công suất mới thắng được ma sát tĩnh để bắt đầu quay. Vì vậy `out_motor()` quy đổi mọi mức rung khác 0 (1–100 %) sang khoảng `MOTOR_MIN_DUTY`–100 % (mặc định 68 %, chỉnh trong `app_config.h`). Nhờ đó cả những rung nhẹ như khi ăn mồi cũng chắc chắn làm motor quay.
+
 Quy ước hướng joystick: nếu gạt mà rắn đi ngược hướng, xem giá trị ADC trực tiếp trên màn hình **Diagnostics**, rồi sửa `JOY_INVERT_X / JOY_INVERT_Y / JOY_SWAP_XY` trong `App/Inc/app_config.h`.
 
 ## TÍCH HỢP HỆ THỐNG
@@ -147,14 +150,14 @@ Quy ước hướng joystick: nếu gạt mà rắn đi ngược hướng, xem g
 | Thành phần | Vai trò |
 |--|--|
 | Joystick (ADC1 + DMA2 Stream0 vòng) | Thiết bị vào chính: 2 kênh được chuyển đổi liên tục và DMA tự chép vào RAM |
-| Nút SW (PG2) và B1 (PA0), ngắt EXTI | Chọn, tạm dừng, đánh thức. Ngắt đánh thức InputTask ngay lập tức; chống dội làm bằng phần mềm |
+| Nút SW (PG2) và B1 (PA0), ngắt EXTI | Chọn, tạm dừng. Ngắt đánh thức InputTask ngay lập tức; chống dội làm bằng phần mềm |
 | Màn hình TFT (LTDC + DMA2D + SDRAM) | LTDC tự quét frame buffer trong SDRAM ra màn hình; DMA2D tô và chép khối ảnh thay CPU |
 | Cảm ứng STMPE811 (I2C3) | Chạm vào menu, vuốt để đổi hướng, nút trên HUD |
 | Gyro I3G4250D/L3GD20 (SPI5) | Chế độ điều khiển bằng cách lắc/nghiêng kit |
 | Buzzer (TIM3 PWM) và motor (TIM4 PWM) | Âm thanh nhiều tần số; rung có thể chỉnh lực |
 | RNG (bộ sinh số ngẫu nhiên phần cứng) | Vị trí mồi ngẫu nhiên thật |
-| CRC (phần cứng) | Kiểm tra toàn vẹn bản ghi trong Flash và Backup SRAM |
-| Flash sector 23, RTC backup registers, Backup SRAM | Lưu điểm cao, cài đặt và ván đang dừng |
+| CRC (phần cứng) | Kiểm tra toàn vẹn bản ghi trong Flash |
+| Flash sector 23, RTC backup registers | Lưu điểm cao, cài đặt, bộ đếm số lần khởi động |
 | USART1 | Ghi log (telemetry) và điều khiển bằng bàn phím PC |
 
 ### Phần mềm
@@ -187,14 +190,14 @@ Cấu trúc mã nguồn (mọi code do nhóm viết nằm trong `App/`; code do 
 
 | File | Nội dung | Chạy trên |
 |--|--|--|
-| `App/Src/snake_engine.c` | Luật chơi: di chuyển, va chạm, mồi, bonus, vật cản, tăng tốc | MCU + PC (test) |
-| `App/Src/app_core.c` | Máy trạng thái: Splash → Menu → Countdown → Play → Pause / Crash → GameOver, Scores, Diag, Standby | MCU + PC |
-| `App/Src/ui.c`, `gfx.c`, `theme.c` | Vẽ toàn bộ giao diện vào frame buffer RGB565 | MCU + PC |
+| `App/Src/snake_engine.c` | Luật chơi: di chuyển, va chạm, mồi, bonus, vật cản, tăng tốc, chế độ Wrap và Campaign | MCU + PC (test) |
+| `App/Src/app_core.c` | Máy trạng thái: Splash → Menu → Countdown → Play → Pause / Crash → GameOver, Scores, Diag | MCU + PC |
+| `App/Src/ui.c`, `gfx.c`, `theme.c` | Vẽ toàn bộ giao diện vào frame buffer RGB565; bảng màu 7 theme | MCU + PC |
 | `App/Src/display.c` | LTDC double buffer, đổi buffer ở v-blank, tăng tốc bằng DMA2D | MCU |
 | `App/Src/input.c` | Joystick, nút, touch, gyro | MCU |
 | `App/Src/feedback.c` | Bảng mẫu âm thanh và rung | MCU |
 | `App/Src/storage.c` | Bản ghi Flash và backup register | MCU |
-| `App/Src/power.c` | Nguyên nhân reset, Standby, Backup SRAM, đo CPU | MCU |
+| `App/Src/power.c` | Nguyên nhân reset, backup register, đo % CPU | MCU |
 | `App/Src/log.c` | UART TX dạng ring buffer (không chặn), phím điều khiển từ PC | MCU |
 | `App/Src/app_tasks.c` | Tạo queue, gameTask, lớp `port_*` nối lõi game với phần cứng | MCU |
 | `tests/` | Unit test lõi game và bộ mô phỏng render màn hình trên PC | PC |
@@ -205,18 +208,12 @@ Cấu trúc mã nguồn (mọi code do nhóm viết nằm trong `App/`; code do 
 - cùng một mã UI chạy được trên PC để kiểm thử và chụp ảnh;
 - hiểu rõ từng tầng: LTDC, DMA2D, frame buffer, đồng bộ v-blank.
 
-**Tiết kiệm năng lượng (chương 6):**
-- **Sleep:** FreeRTOS gọi `vApplicationIdleHook` khi không task nào sẵn sàng. Hook thực hiện `__WFI()`, lõi CPU dừng clock cho tới ngắt kế tiếp (tick, LTDC, EXTI…). % CPU được đo bằng bộ đếm chu kỳ DWT->CYCCNT.
-- **Standby:** khi ở Menu, Pause, GameOver hoặc Scores mà 60 s không thao tác (10 s cuối có cảnh báo đếm ngược), hoặc khi giữ B1 1 s, hệ thống làm lần lượt:
-  1. lưu ván đang dừng vào Backup SRAM (có CRC), lưu cài đặt vào backup register;
-  2. tắt loa, motor, LED và màn hình;
-  3. tắt ngắt và SysTick;
-  4. bật chân WKUP (PA0) rồi vào Standby. Lúc này chỉ còn miền backup được cấp điện.
-  
-  Bấm B1 thì MCU **khởi động lại từ đầu**. Chương trình đọc cờ `PWR_FLAG_SB` để biết là vừa thức dậy từ Standby, khôi phục ván chơi và hiện "WOKE UP FROM STANDBY".
+**Tiết kiệm năng lượng (chương 6):** FreeRTOS gọi `vApplicationIdleHook` khi không task nào sẵn sàng. Hook thực hiện `__WFI()`, lõi CPU dừng clock cho tới ngắt kế tiếp (tick, LTDC, EXTI…). % CPU được đo bằng bộ đếm chu kỳ DWT->CYCCNT. Khi chơi, CPU chỉ bận khoảng 30–37 %, phần còn lại là ngủ.
 
-**Lưu trữ bền vững:** sector 23 (128 KB, ở bank 2) chứa chuỗi bản ghi 48 byte `{magic, seq, settings, top3, CRC32}`.
-- Mỗi lần lưu, bản ghi mới được ghi vào **ô trống kế tiếp**. Chỉ khi đầy (~2700 lần lưu) mới xoá sector, nên Flash rất lâu mòn.
+Bản đầu có thêm chế độ **Standby** (tự vào sau 60 s không thao tác, lưu ván vào Backup SRAM, đánh thức bằng B1). Nhóm đã bỏ chế độ này: kit cắm nguồn USB, không chơi nữa thì rút điện, nên Standby chỉ làm code phức tạp mà không có lợi thực tế.
+
+**Lưu trữ bền vững:** sector 23 (128 KB, ở bank 2) chứa chuỗi bản ghi 120 byte `{magic, seq, settings, top3 × 4 chế độ, CRC32}`.
+- Mỗi lần lưu, bản ghi mới được ghi vào **ô trống kế tiếp**. Chỉ khi đầy (~1090 lần lưu) mới xoá sector, nên Flash rất lâu mòn.
 - Khi khởi động, chương trình đọc bản ghi hợp lệ cuối cùng.
 - Flash 2 bank cho phép xoá bank 2 trong khi chương trình vẫn chạy ở bank 1.
 
@@ -226,7 +223,7 @@ Cấu trúc mã nguồn (mọi code do nhóm viết nằm trong `App/`; code do 
 /**
  * Khởi tạo một ván chơi mới.
  * @param g      trạng thái ván chơi (thân rắn dạng ring buffer, bitmap ô bị chiếm)
- * @param mode   MODE_CLASSIC hoặc MODE_OBSTACLES
+ * @param mode   MODE_CLASSIC / MODE_OBSTACLES / MODE_WRAP / MODE_CAMPAIGN
  * @param level  LEVEL_EASY/NORMAL/HARD: tốc độ ban đầu và bố cục vật cản
  * @param rnd    hàm sinh số ngẫu nhiên (trên kit: bộ RNG phần cứng; trên PC: giả ngẫu nhiên)
  * @param ctx    tham số truyền cho rnd
@@ -243,24 +240,24 @@ int snake_set_dir(SnakeGame *g, Dir d);
 /**
  * Cho thời gian trôi; khi đủ step_ms thì rắn đi 1 ô.
  * @param elapsed_ms thời gian từ lần gọi trước
- * @return bitmask sự kiện SNK_EVT_* (ATE_FOOD, NEAR_WALL, DIED, WON...)
+ * @return bitmask sự kiện SNK_EVT_* (ATE_FOOD, NEAR_WALL, DIED, WON, STAGE_CLEAR...)
  */
 uint32_t snake_update(SnakeGame *g, uint32_t elapsed_ms);
 
 /** Gửi một sự kiện phản hồi (còi/rung/LED) sang FeedbackTask, không chờ. */
 void port_feedback(FeedbackEvent e);
 
+/**
+ * Thêm điểm vào top 3 của chế độ `mode` (mỗi chế độ một bảng riêng).
+ * @return thứ hạng 0..2 nếu lọt top, -1 nếu không
+ */
+int hs_insert(HighScores *hs, uint32_t score, uint16_t length, uint8_t level, uint8_t mode);
+
 /** Lưu cài đặt + top 3: ghi ngay vào backup register, còn Flash do StorageTask ghi sau. */
 void port_save(const Settings *s, const HighScores *hs);
 
 /** Đổi frame buffer ở lần quét dọc kế tiếp; chặn tối đa 1 khung hình (~15 ms). */
 void display_swap(void);
-
-/**
- * Vào Standby: lưu ván đang dừng (nếu có) vào Backup SRAM, tắt ngoại vi,
- * bật chân WKUP rồi gọi HAL_PWR_EnterSTANDBYMode(). Không bao giờ trả về.
- */
-void power_enter_standby(const SnakeGame *paused, const Settings *s);
 ```
 
 Cách điều khiển:
@@ -270,16 +267,16 @@ Cách điều khiển:
 | Gạt joystick | Di chuyển mục chọn (giữ để lặp), trái/phải đổi giá trị | Đổi hướng rắn | Chọn mục |
 | Nhấn cần joystick (SW) | Chọn | Tạm dừng | Chọn |
 | Nút B1 | Chọn | Tạm dừng | Tiếp tục |
-| Giữ B1 1 s | Vào Standby | | Vào Standby |
+| Màn High scores | Gạt trái/phải: đổi chế độ; giữ SW 1 s rồi nhấn SW: xoá điểm chế độ đó | | |
 | Chạm / vuốt màn hình | Chạm vào mục | Vuốt hoặc chạm cạnh đầu rắn để đổi hướng; nút loa/pause trên HUD | Chạm vào mục |
-| Phím UART | `w a s d` / mũi tên, `space` = SW, `b` = B1, `i` = thông tin hệ thống, `z` = Standby | | |
+| Phím UART | `w a s d` / mũi tên, `space` = SW, `b` = B1, `i` = thông tin hệ thống, `X` = xoá toàn bộ điểm | | |
 
 ## KẾT QUẢ
 
 ### Kiểm thử tự động (trên PC)
 
 ```
-make -C tests          # 17 test, 137 phép kiểm tra lõi game: PASS 100%
+make -C tests          # 19 test, 285 phép kiểm tra lõi game: PASS 100%
 make -C tests screens  # chạy chính mã UI, xuất ảnh mọi màn hình ra tests/screens/
 ```
 
@@ -289,8 +286,9 @@ Các trường hợp được kiểm thử:
 - chặn quay đầu 180°, hàng đợi 2 hướng;
 - cảnh báo cận tường chỉ báo 1 lần;
 - bonus hết hạn, tăng tốc, thắng khi đầy lưới;
+- chế độ Wrap đi xuyên 4 cạnh, Campaign qua màn và thắng sau màn 5;
 - mồi không bao giờ xuất hiện trên thân rắn hay vật cản;
-- kiểm tra tính hợp lệ của trạng thái khôi phục.
+- phát hiện trạng thái ván chơi bị hỏng (`snake_validate`).
 
 ### Ảnh màn hình
 
@@ -300,8 +298,9 @@ Các trường hợp được kiểm thử:
 |--|--|--|--|
 | ![](docs/screens/01_splash.png) Khởi động | ![](docs/screens/02_menu.png) Menu chính | ![](docs/screens/03_countdown.png) Đếm ngược | ![](docs/screens/04_play.png) Đang chơi (Neon) |
 | ![](docs/screens/05_play_bonus.png) Mồi thưởng + thanh thời gian | ![](docs/screens/06_near_wall.png) Cảnh báo cận tường (viền cam) | ![](docs/screens/08_crash.png) Đâm tường: viền đỏ, rung khung + còi + motor | ![](docs/screens/10_gameover.png) Game over, kỷ lục |
-| ![](docs/screens/07_pause.png) Tạm dừng | ![](docs/screens/11_scores.png) Top 3 | ![](docs/screens/12_diag.png) Diagnostics | ![](docs/screens/13_menu_standby_warning.png) Cảnh báo sắp Standby |
-| ![](docs/screens/14_standby.png) Vào Standby | ![](docs/screens/18_splash_wake.png) Thức dậy từ Standby | ![](docs/screens/16_play_nokia_obstacles.png) Theme Nokia + vật cản | ![](docs/screens/17_play_neon_obstacles.png) Chế độ vật cản (Hard) |
+| ![](docs/screens/07_pause.png) Tạm dừng | ![](docs/screens/11_scores.png) Top 3 (Classic) | ![](docs/screens/22_scores_wrap.png) Top 3 riêng chế độ Wrap | ![](docs/screens/12_diag.png) Diagnostics |
+| ![](docs/screens/13_play_wrap.png) Chế độ Wrap (theme Cyber, viền nét đứt) | ![](docs/screens/14_campaign_stage_clear.png) Campaign: qua màn 2 | ![](docs/screens/18_play_campaign.png) Campaign (theme Forest) | ![](docs/screens/15_menu_nokia.png) Menu theme Nokia |
+| ![](docs/screens/16_play_nokia_obstacles.png) Theme Nokia + vật cản | ![](docs/screens/17_play_neon_obstacles.png) Chế độ vật cản (Hard) | ![](docs/screens/19_theme_lava.png) Theme Lava | ![](docs/screens/20_theme_ocean.png) Theme Ocean |
 
 ### Trên kit thật
 
@@ -312,7 +311,7 @@ Các trường hợp được kiểm thử:
 | Kích thước firmware (-Og) | ~90 KB Flash, ~60 KB RAM (heap FreeRTOS 40 KB) |
 | FPS / thời gian vẽ 1 khung | *(đọc trên màn Diagnostics)* |
 | % CPU khi chơi / ở menu | *(đọc trên màn Diagnostics)* |
-| Dòng tiêu thụ Run / Standby (đo qua jumper JP3 IDD) | *(mA / µA)* |
+| Dòng tiêu thụ khi chơi / ở menu (đo qua jumper JP3 IDD) | *(mA)* |
 
 ### Vấn đề gặp phải khi chạy trên kit thật và cách khắc phục
 
@@ -321,6 +320,7 @@ Các trường hợp được kiểm thử:
 | Không nạp được code, ST-LINK báo *"Unable to get core ID"* | Jumper **CN4** cắm sai (1 jumper nối chân 2-3), làm đứt đường SWCLK/SWDIO | CN4 phải có **2 jumper: chân 1-2 và 3-4** |
 | Joystick đọc luôn bằng 0, rắn không đổi hướng (nút bấm vẫn chạy) | BSP SDRAM (được `BSP_LCD_Init` gọi) cấu hình lại **DMA2 Stream0** sang kiểu memory-to-memory. Đây cũng là stream CubeMX giao cho ADC1 | `input_init_hw()` gọi lại `HAL_DMA_DeInit/HAL_DMA_Init(&hdma_adc1)` sau khi khởi tạo LCD (phát hiện bằng cách đọc trực tiếp thanh ghi `ADC1->DR` = 2019, còn `DMA2_Stream0->CR` thì đã bị đổi) |
 | FPS = 131 thay vì ~65 | BSP tính PLLSAI cho đầu vào PLL 1 MHz (PLLM = 8), project dùng PLLM = 4 (2 MHz), nên clock điểm ảnh bị gấp đôi (12 MHz) | `display_init()` tính lại `PLLSAIN` theo PLLM thực tế, ra đúng 6 MHz |
+| Motor rung không quay khi rung nhẹ (ăn mồi, cận tường) | Motor ERM cần ~60–70 % công suất mới khởi động được; mức 25–55 % chỉ làm motor kêu rè | `out_motor()` quy đổi mức rung khác 0 sang 68–100 % (`MOTOR_MIN_DUTY`) |
 | % CPU luôn bằng 0 | Sau WFI, ngắt và việc chuyển task chạy *trước* khi idle hook đọc lại CYCCNT, nên thời gian chạy của gameTask bị tính nhầm là thời gian ngủ | Tắt PRIMASK quanh lệnh WFI: CPU vẫn thức dậy khi có ngắt, nhưng ngắt chỉ được phục vụ sau khi đã đo xong |
 
 ### Build và nạp

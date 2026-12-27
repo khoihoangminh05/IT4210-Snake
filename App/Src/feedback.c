@@ -131,7 +131,7 @@ static void apply(const Step *s, uint8_t ignore_mode)
   out_led(s->led);
 }
 
-void feedback_all_off(void)
+static void feedback_all_off(void)
 {
   out_buzzer(0);
   out_motor(0);

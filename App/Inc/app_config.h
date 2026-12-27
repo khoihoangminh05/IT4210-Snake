@@ -8,7 +8,7 @@
  *   Joystick SW  -> PG2 (EXTI2, pull-up, active low)
  *   Passive buzzer -> PB4 (TIM3_CH1 PWM)
  *   Vibration motor module IN -> PB7 (TIM4_CH2 PWM)
- *   On-board: LD3 PG13, LD4 PG14, USER button B1 PA0 (EXTI0 + WKUP1), USART1 PA9/PA10
+ *   On-board: LD3 PG13, LD4 PG14, USER button B1 PA0 (EXTI0), USART1 PA9/PA10
  */
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H

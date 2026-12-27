@@ -88,7 +88,6 @@ typedef struct
 } SnakeGame;
 
 void     snake_init(SnakeGame *g, GameMode mode, Level level, SnakeRandFn rnd, void *ctx);
-void     snake_set_rng(SnakeGame *g, SnakeRandFn rnd, void *ctx);
 
 /* Queue a turn. Returns 1 if accepted (not a 180° reversal, not a repeat). */
 int      snake_set_dir(SnakeGame *g, Dir d);

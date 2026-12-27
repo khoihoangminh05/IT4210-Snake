@@ -234,12 +234,6 @@ uint16_t snake_base_speed(Level level)
   }
 }
 
-void snake_set_rng(SnakeGame *g, SnakeRandFn r, void *ctx)
-{
-  g->rand_fn = r;
-  g->rand_ctx = ctx;
-}
-
 void snake_init(SnakeGame *g, GameMode mode, Level level, SnakeRandFn r, void *ctx)
 {
   memset(g, 0, sizeof(*g));
