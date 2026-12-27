@@ -11,10 +11,19 @@
 
 /* ---------------- Names ---------------------------------------------------- */
 static const char *const SCREEN_NAMES[SCR_COUNT] = {
-  "SPLASH", "MENU", "COUNTDOWN", "PLAY", "PAUSE", "CRASH", "GAMEOVER", "SCORES", "DIAG", "STANDBY"
+  "SPLASH", "MENU", "COUNTDOWN", "PLAY", "PAUSE", "CRASH", "GAMEOVER", "SCORES", "DIAG"
 };
 
-const char *app_mode_name(uint8_t m)     { return m == MODE_OBSTACLES ? "OBSTACLE" : "CLASSIC"; }
+const char *app_mode_name(uint8_t m)
+{
+  switch (m)
+  {
+    case MODE_OBSTACLES: return "OBSTACLE";
+    case MODE_WRAP:      return "WRAP";
+    case MODE_CAMPAIGN:  return "CAMPAIGN";
+    default:             return "CLASSIC";
+  }
+}
 const char *app_level_name(uint8_t l)    { return l == LEVEL_EASY ? "EASY" : (l == LEVEL_HARD ? "HARD" : "NORMAL"); }
 const char *app_feedback_name(uint8_t f) { return f == FBMODE_VIBE ? "VIBE" : (f == FBMODE_MUTE ? "MUTE" : "ALL"); }
 const char *app_control_name(uint8_t c)  { return c == CTRL_TILT ? "TILT" : "JOYSTICK"; }
@@ -26,7 +35,6 @@ const char *app_boot_name(uint8_t b)
     case BOOT_PIN_RESET:    return "RESET BUTTON";
     case BOOT_SOFTWARE:     return "SOFTWARE RESET";
     case BOOT_WATCHDOG:     return "WATCHDOG";
-    case BOOT_STANDBY_WAKE: return "WAKE FROM STANDBY";
     default:                return "POWER ON";
   }
 }
@@ -34,22 +42,23 @@ const char *app_boot_name(uint8_t b)
 /* ---------------- High scores ---------------------------------------------- */
 int hs_insert(HighScores *hs, uint32_t score, uint16_t length, uint8_t level, uint8_t mode)
 {
-  if (score == 0)
+  if (score == 0 || mode >= MODE_COUNT)
   {
     return -1;
   }
+  ScoreEntry *list = hs->top[mode];
   for (int i = 0; i < HS_COUNT; i++)
   {
-    if (score > hs->top[i].score)
+    if (score > list[i].score)
     {
       for (int j = HS_COUNT - 1; j > i; j--)
       {
-        hs->top[j] = hs->top[j - 1];
+        list[j] = list[j - 1];
       }
-      hs->top[i].score = score;
-      hs->top[i].length = length;
-      hs->top[i].level = level;
-      hs->top[i].mode = mode;
+      list[i].score = score;
+      list[i].length = length;
+      list[i].level = level;
+      list[i].mode = mode;
       return i;
     }
   }
@@ -59,6 +68,14 @@ int hs_insert(HighScores *hs, uint32_t score, uint16_t length, uint8_t level, ui
 void hs_clear(HighScores *hs)
 {
   memset(hs, 0, sizeof(*hs));
+}
+
+void hs_clear_mode(HighScores *hs, uint8_t mode)
+{
+  if (mode < MODE_COUNT)
+  {
+    memset(hs->top[mode], 0, sizeof(hs->top[mode]));
+  }
 }
 
 /* ---------------- Helpers -------------------------------------------------- */
@@ -94,16 +111,6 @@ static void save_if_dirty(AppCore *a)
   }
 }
 
-uint32_t app_idle_ms(const AppCore *a)
-{
-  return a->now - a->last_input;
-}
-
-int app_screen_has_standby_timer(Screen s)
-{
-  return s == SCR_MENU || s == SCR_PAUSE || s == SCR_GAMEOVER || s == SCR_SCORES;
-}
-
 static void start_countdown(AppCore *a)
 {
   a->countdown = 3;
@@ -116,23 +123,12 @@ static void start_game(AppCore *a)
   save_if_dirty(a);
   snake_init(&a->game, (GameMode)a->settings.mode, (Level)a->settings.level, rng_cb, NULL);
   a->game_valid = 1;
-  a->restored = 0;
   a->new_rank = -1;
   a->fx_crash_t0 = a->fx_eat_t0 = a->fx_bonus_t0 = a->fx_speed_t0 = 0;
   a->bg_dirty = 1;
   port_log("[game] start mode=%s level=%s speed=%ums", app_mode_name(a->settings.mode),
            app_level_name(a->settings.level), (unsigned)a->game.step_ms);
   start_countdown(a);
-}
-
-static void enter_standby(AppCore *a)
-{
-  save_if_dirty(a);
-  a->standby_prev = (uint8_t)a->screen;
-  a->standby_keep = (uint8_t)(a->screen == SCR_PAUSE && a->game_valid &&
-                              a->game.status == SNK_RUNNING);
-  port_feedback(FB_STANDBY);
-  go(a, SCR_STANDBY);
 }
 
 static void finish_game(AppCore *a)
@@ -177,24 +173,15 @@ static void pause_game(AppCore *a)
 }
 
 /* ---------------- Init ----------------------------------------------------- */
-void app_init(AppCore *a, const Settings *s, const HighScores *hs, BootCause cause,
-              const SnakeGame *restored, uint32_t now)
+void app_init(AppCore *a, const Settings *s, const HighScores *hs, BootCause cause, uint32_t now)
 {
   /* copy the inputs first: they may point into *a itself */
   Settings set_in = s ? *s : (Settings){0};
   HighScores hs_in = hs ? *hs : (HighScores){0};
-  static SnakeGame game_in;                      /* too big for the stack   */
-  int have_game = 0;
-  if (restored)
-  {
-    game_in = *restored;
-    have_game = 1;
-  }
 
   memset(a, 0, sizeof(*a));
   a->now = now;
   a->last_tick = now;
-  a->last_input = now;
   a->screen_t0 = now;
   a->new_rank = -1;
   a->bg_dirty = 1;
@@ -206,16 +193,9 @@ void app_init(AppCore *a, const Settings *s, const HighScores *hs, BootCause cau
   if (a->settings.feedback >= FBMODE_COUNT) a->settings.feedback = FBMODE_ALL;
   if (a->settings.control >= CTRL_COUNT)    a->settings.control = CTRL_JOYSTICK;
   a->scores = hs_in;
-  if (have_game && snake_validate(&game_in))
-  {
-    a->game = game_in;
-    snake_set_rng(&a->game, rng_cb, NULL);
-    a->game_valid = 1;
-    a->restored = 1;
-  }
   port_apply_settings(&a->settings);
   port_feedback(FB_STARTUP);
-  port_log("[app] boot: %s, restored game: %s", app_boot_name(cause), a->restored ? "yes" : "no");
+  port_log("[app] boot: %s", app_boot_name(cause));
   a->screen = SCR_SPLASH;
 }
 
@@ -245,6 +225,19 @@ static void handle_game_events(AppCore *a, uint32_t ev)
   if (ev & SNK_EVT_NEAR_WALL)
   {
     port_feedback(FB_NEAR_WALL);
+  }
+  if (ev & SNK_EVT_STAGE_CLEAR)
+  {
+    char msg[32];
+    a->bg_dirty = 1;
+    port_feedback(FB_NEW_RECORD);
+    snprintf(msg, sizeof(msg), "STAGE %u: %s", (unsigned)(a->game.stage + 1u),
+             snake_stage_name(a->game.stage));
+    toast(a, msg, 2200);
+    port_log("[game] stage %u: %s", (unsigned)(a->game.stage + 1u),
+             snake_stage_name(a->game.stage));
+    start_countdown(a);
+    return;
   }
   if (ev & SNK_EVT_DIED)
   {
@@ -284,21 +277,7 @@ void app_update(AppCore *a, uint32_t now)
     case SCR_SPLASH:
       if (t > 1600)
       {
-        if (a->restored)
-        {
-          a->pause_sel = PI_RESUME;
-          go(a, SCR_PAUSE);
-          toast(a, "GAME RESTORED", 2500);
-        }
-        else
-        {
-          go(a, SCR_MENU);
-          if (a->boot_cause == BOOT_STANDBY_WAKE)
-          {
-            toast(a, "WOKE UP FROM STANDBY", 2500);
-          }
-        }
-        a->last_input = now;
+        go(a, SCR_MENU);
       }
       break;
 
@@ -348,25 +327,8 @@ void app_update(AppCore *a, uint32_t now)
       }
       break;
 
-    case SCR_STANDBY:
-      if (t > 1600)
-      {
-        port_enter_standby(a->standby_keep ? &a->game : NULL, &a->settings);
-        /* only reached on the PC simulator: behave like a wake-up */
-        a->boot_cause = BOOT_STANDBY_WAKE;
-        a->restored = a->standby_keep;
-        go(a, SCR_SPLASH);
-      }
-      break;
-
     default:
       break;
-  }
-
-  if (app_screen_has_standby_timer(a->screen) && app_idle_ms(a) >= STANDBY_TIMEOUT_MS)
-  {
-    port_log("[pwr] %u s without input -> Standby", (unsigned)(STANDBY_TIMEOUT_MS / 1000));
-    enter_standby(a);
   }
 }
 
@@ -401,6 +363,7 @@ static void menu_activate(AppCore *a, uint8_t item)
     case MI_SCORES:
       port_feedback(FB_MENU_CLICK);
       save_if_dirty(a);
+      a->scores_mode = a->settings.mode < MODE_COUNT ? a->settings.mode : 0;
       a->clear_armed = 0;
       go(a, SCR_SCORES);
       break;
@@ -434,10 +397,6 @@ static void menu_input(AppCore *a, const InputEvent *e)
   else if (d == DIR_LEFT || d == DIR_RIGHT)
   {
     change_value(a, a->menu_sel, d == DIR_RIGHT ? +1 : -1);
-  }
-  else if (B1_LONG_STANDBY && is_long(e, BTN_B1))
-  {
-    enter_standby(a);
   }
   else if (is_press(e, BTN_SW) || is_press(e, BTN_B1))
   {
@@ -516,7 +475,6 @@ static void pause_activate(AppCore *a, uint8_t item)
   switch (item)
   {
     case PI_RESUME:
-      a->restored = 0;
       port_feedback(FB_RESUME);
       start_countdown(a);
       break;
@@ -525,7 +483,6 @@ static void pause_activate(AppCore *a, uint8_t item)
       break;
     default:
       a->game_valid = 0;
-      a->restored = 0;
       go(a, SCR_MENU);
       break;
   }
@@ -538,10 +495,6 @@ static void pause_input(AppCore *a, const InputEvent *e)
   {
     a->pause_sel = (uint8_t)((a->pause_sel + PI_COUNT + (d == DIR_DOWN ? 1 : -1)) % PI_COUNT);
     port_feedback(FB_MENU_MOVE);
-  }
-  else if (B1_LONG_STANDBY && is_long(e, BTN_B1))
-  {
-    enter_standby(a);
   }
   else if (is_press(e, BTN_B1))
   {
@@ -581,10 +534,6 @@ static void over_input(AppCore *a, const InputEvent *e)
     a->over_sel = (uint8_t)(a->over_sel ^ 1u);
     port_feedback(FB_MENU_MOVE);
   }
-  else if (B1_LONG_STANDBY && is_long(e, BTN_B1))
-  {
-    enter_standby(a);
-  }
   else if (is_press(e, BTN_SW))
   {
     over_activate(a, a->over_sel);
@@ -602,7 +551,21 @@ static void over_input(AppCore *a, const InputEvent *e)
 
 static void scores_input(AppCore *a, const InputEvent *e)
 {
-  if (is_long(e, BTN_SW))
+  int d = nav_dir(e);
+  if (d == DIR_LEFT || d == DIR_RIGHT)
+  {
+    a->scores_mode = (uint8_t)((a->scores_mode + MODE_COUNT + (d == DIR_RIGHT ? 1 : -1)) % MODE_COUNT);
+    a->clear_armed = 0;
+    port_feedback(FB_MENU_MOVE);
+  }
+  else if (e->type == IN_TAP && e->y >= 34 && e->y <= 62)
+  {
+    int delta = (e->x < LCD_W / 2) ? -1 : +1;
+    a->scores_mode = (uint8_t)((a->scores_mode + MODE_COUNT + delta) % MODE_COUNT);
+    a->clear_armed = 0;
+    port_feedback(FB_MENU_MOVE);
+  }
+  else if (is_long(e, BTN_SW))
   {
     a->clear_armed = 1;
     a->clear_t0 = a->now;
@@ -610,16 +573,12 @@ static void scores_input(AppCore *a, const InputEvent *e)
   }
   else if (is_press(e, BTN_SW) && a->clear_armed)
   {
-    hs_clear(&a->scores);
+    hs_clear_mode(&a->scores, a->scores_mode);
     port_save(&a->settings, &a->scores);
     a->clear_armed = 0;
-    toast(a, "SCORES CLEARED", 1500);
+    toast(a, "MODE SCORES CLEARED", 1500);
     port_feedback(FB_HIT_SELF);
-    port_log("[hs] cleared");
-  }
-  else if (B1_LONG_STANDBY && is_long(e, BTN_B1))
-  {
-    enter_standby(a);
+    port_log("[hs] cleared mode=%s", app_mode_name(a->scores_mode));
   }
   else if (is_press(e, BTN_SW) || is_press(e, BTN_B1) || e->type == IN_TAP)
   {
@@ -674,8 +633,10 @@ static void print_info(AppCore *a)
 {
   DiagInfo d;
   port_get_diag(&d);
+  uint8_t m = a->game_valid ? a->game.mode : a->settings.mode;
+  if (m >= MODE_COUNT) m = 0;
   port_log("[info] screen=%s score=%lu best=%lu", SCREEN_NAMES[a->screen],
-           (unsigned long)(a->game_valid ? a->game.score : 0), (unsigned long)a->scores.top[0].score);
+           (unsigned long)(a->game_valid ? a->game.score : 0), (unsigned long)a->scores.top[m][0].score);
   port_log("[info] joy x=%u y=%u center=(%u,%u) dir=%u sw=%u b1=%u", d.adc_x, d.adc_y,
            d.center_x, d.center_y, d.joy_dir, d.sw_down, d.b1_down);
   port_log("[info] gyro ok=%u id=0x%02X dps=(%d,%d,%d)", d.gyro_ok, d.gyro_id,
@@ -683,15 +644,14 @@ static void print_info(AppCore *a)
   port_log("[info] cpu=%u%% fps=%u heap=%lu/%lu stack(w) g=%u i=%u f=%u s=%u", d.cpu_load, a->fps,
            (unsigned long)d.heap_free, (unsigned long)d.heap_min,
            d.stack_free[0], d.stack_free[1], d.stack_free[2], d.stack_free[3]);
-  port_log("[info] uptime=%lus boot#%lu standby#%lu flash_seq=%lu reset=%s",
-           (unsigned long)d.uptime_s, (unsigned long)d.boot_count, (unsigned long)d.standby_count,
+  port_log("[info] uptime=%lus boot#%lu flash_seq=%lu reset=%s",
+           (unsigned long)d.uptime_s, (unsigned long)d.boot_count,
            (unsigned long)d.flash_seq, app_boot_name(d.reset_cause));
 }
 
 void app_input(AppCore *a, const InputEvent *e, uint32_t now)
 {
   a->now = now;
-  a->last_input = now;
 
   if (e->type == IN_CMD)
   {
@@ -699,13 +659,6 @@ void app_input(AppCore *a, const InputEvent *e, uint32_t now)
     {
       case CMD_INFO:
         print_info(a);
-        break;
-      case CMD_STANDBY:
-        if (a->screen == SCR_PLAY || a->screen == SCR_COUNTDOWN)
-        {
-          pause_game(a);
-        }
-        enter_standby(a);
         break;
       case CMD_CLEAR_SCORES:
         hs_clear(&a->scores);
@@ -744,13 +697,6 @@ void app_input(AppCore *a, const InputEvent *e, uint32_t now)
     case SCR_GAMEOVER:  over_input(a, e); break;
     case SCR_SCORES:    scores_input(a, e); break;
     case SCR_DIAG:      diag_input(a, e); break;
-    case SCR_STANDBY:
-      if ((e->type == IN_BTN || e->type == IN_TAP) && now - a->screen_t0 > 300)
-      {
-        port_log("[pwr] Standby cancelled");
-        go(a, (Screen)a->standby_prev);          /* changed our mind         */
-      }
-      break;
     default:
       break;
   }

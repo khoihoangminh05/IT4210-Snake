@@ -22,6 +22,16 @@ static const Rect8 LAYOUT_CORRIDOR[] = {
   { 2, 16, 6, 1}, {11, 16, 6, 1},     /* lower wall with a gap  */
   { 9,  1, 1, 3}, { 9, 19, 1, 2},     /* small posts            */
 };
+static const Rect8 LAYOUT_MILL[] = {
+  { 4,  2, 1, 7}, {14, 13, 1, 7},     /* vertical windmill blades   */
+  {10,  4, 7, 1}, { 2, 17, 7, 1},     /* horizontal windmill blades */
+  { 9,  8, 1, 2}, { 9, 13, 1, 2},     /* centre accents             */
+};
+
+static const uint8_t CAMPAIGN_GOALS[CAMPAIGN_STAGES] = { 6, 7, 8, 9, 10 };
+static const char *const CAMPAIGN_NAMES[CAMPAIGN_STAGES] = {
+  "OPEN BOX", "CORNERS", "CORRIDOR", "MILL", "FORTRESS"
+};
 
 #define COUNT_OF(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -139,6 +149,11 @@ static int random_free_cell(SnakeGame *g, Cell *out)
 
 static void update_near_wall(SnakeGame *g, uint32_t *evts)
 {
+  if (g->mode == MODE_WRAP)
+  {
+    g->near_wall = 0;
+    return;
+  }
   int dx, dy;
   Cell h = snake_segment(g, 0);
   dir_delta(g->dir, &dx, &dy);
@@ -148,6 +163,64 @@ static void update_near_wall(SnakeGame *g, uint32_t *evts)
     *evts |= SNK_EVT_NEAR_WALL;
   }
   g->near_wall = near;
+}
+
+static void load_campaign_stage(SnakeGame *g, uint8_t stage)
+{
+  memset(g->occ, 0, sizeof(g->occ));
+  memset(g->obst, 0, sizeof(g->obst));
+  g->obstacle_count = 0;
+  g->stage = stage;
+  g->stage_foods = 0;
+  g->stage_goal = CAMPAIGN_GOALS[stage < CAMPAIGN_STAGES ? stage : (CAMPAIGN_STAGES - 1)];
+  g->layout = (uint8_t)(10u + stage);   /* unique cache key for ui.c */
+
+  switch (stage)
+  {
+    case 0: break;                      /* OPEN BOX */
+    case 1:
+      add_rects(g, LAYOUT_CORNERS, COUNT_OF(LAYOUT_CORNERS));
+      break;
+    case 2:
+      add_rects(g, LAYOUT_CORRIDOR, COUNT_OF(LAYOUT_CORRIDOR));
+      break;
+    case 3:
+      add_rects(g, LAYOUT_MILL, COUNT_OF(LAYOUT_MILL));
+      break;
+    default:
+      add_rects(g, LAYOUT_CORNERS, COUNT_OF(LAYOUT_CORNERS));
+      add_rects(g, LAYOUT_CORRIDOR, COUNT_OF(LAYOUT_CORRIDOR));
+      break;
+  }
+
+  /* spawn snake safely on row 11 heading right */
+  const int sy = GRID_ROWS / 2;
+  for (int i = 0; i < START_LENGTH; i++)
+  {
+    Cell c = { (uint8_t)(4 + i), (uint8_t)sy };
+    g->body[i] = c;
+    occ_set(g->occ, c.x, c.y);
+  }
+  g->head = START_LENGTH - 1;
+  g->length = START_LENGTH;
+  g->grow = 0;
+  g->dir = DIR_RIGHT;
+  g->qlen = 0;
+  g->acc_ms = 0;
+  g->near_wall = 0;
+  g->has_bonus = 0;
+  g->bonus_ms_left = 0;
+  g->foods_since_bonus = 0;
+
+  uint16_t base = snake_base_speed((Level)g->level);
+  uint16_t drop = (uint16_t)(stage * 10u);
+  g->step_ms = (base > drop + SPEED_MIN_MS) ? (uint16_t)(base - drop) : SPEED_MIN_MS;
+  g->has_food = (uint8_t)random_free_cell(g, &g->food);
+}
+
+const char *snake_stage_name(uint8_t stage)
+{
+  return CAMPAIGN_NAMES[stage < CAMPAIGN_STAGES ? stage : (CAMPAIGN_STAGES - 1)];
 }
 
 /* ---------------- Public API ---------------------------------------------- */
@@ -177,6 +250,12 @@ void snake_init(SnakeGame *g, GameMode mode, Level level, SnakeRandFn r, void *c
   g->step_ms = snake_base_speed(level);
   g->dir = DIR_RIGHT;
   g->status = SNK_RUNNING;
+
+  if (mode == MODE_CAMPAIGN)
+  {
+    load_campaign_stage(g, 0);
+    return;
+  }
 
   if (mode == MODE_OBSTACLES)
   {
@@ -243,7 +322,15 @@ int snake_next_cell(const SnakeGame *g, Cell *out)
   int nx = h.x + dx, ny = h.y + dy;
   if (!in_grid(nx, ny))
   {
-    return 0;
+    if (g->mode == MODE_WRAP)
+    {
+      nx = (nx + GRID_COLS) % GRID_COLS;
+      ny = (ny + GRID_ROWS) % GRID_ROWS;
+    }
+    else
+    {
+      return 0;
+    }
   }
   out->x = (uint8_t)nx;
   out->y = (uint8_t)ny;
@@ -316,12 +403,20 @@ uint32_t snake_step(SnakeGame *g)
   g->dir = d;
   g->crash = h;
 
-  /* wall: the edge of the screen (required by the topic) */
+  /* wall: wrap around in MODE_WRAP, fatal edge otherwise */
   if (!in_grid(nx, ny))
   {
-    g->status = SNK_DEAD;
-    g->death = DEATH_WALL;
-    return evts | SNK_EVT_DIED;
+    if (g->mode == MODE_WRAP)
+    {
+      nx = (nx + GRID_COLS) % GRID_COLS;
+      ny = (ny + GRID_ROWS) % GRID_ROWS;
+    }
+    else
+    {
+      g->status = SNK_DEAD;
+      g->death = DEATH_WALL;
+      return evts | SNK_EVT_DIED;
+    }
   }
   if (occ_get(g->obst, nx, ny))
   {
@@ -386,6 +481,22 @@ uint32_t snake_step(SnakeGame *g)
       }
     }
     g->has_food = (uint8_t)random_free_cell(g, &g->food);
+
+    if (g->mode == MODE_CAMPAIGN)
+    {
+      g->stage_foods++;
+      if (g->stage_foods >= g->stage_goal)
+      {
+        g->score += STAGE_CLEAR_BONUS;
+        if (g->stage + 1u >= CAMPAIGN_STAGES)
+        {
+          g->status = SNK_WON;
+          return evts | SNK_EVT_WON;
+        }
+        load_campaign_stage(g, (uint8_t)(g->stage + 1u));
+        return evts | SNK_EVT_STAGE_CLEAR;
+      }
+    }
   }
   else if (g->has_bonus && g->bonus.x == nx && g->bonus.y == ny)
   {

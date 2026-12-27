@@ -13,19 +13,18 @@
 #include <stddef.h>
 #include <string.h>
 
-#define REC_MAGIC   0x534E4B48u           /* "SNKH" */
+#define REC_MAGIC   0x534E4B32u           /* "SNK2" (per-mode top 3) */
 
 typedef struct
 {
   uint32_t   magic;
   uint32_t   seq;
   Settings   settings;                    /*  8 bytes */
-  HighScores scores;                      /* 24 bytes */
+  HighScores scores;                      /* MODE_COUNT * 24 bytes */
   uint32_t   reserved;
   uint32_t   crc;                         /* CRC32 of everything above */
-} FlashRecord;                            /* 48 bytes */
+} FlashRecord;
 
-_Static_assert(sizeof(FlashRecord) == 48, "flash record must stay 48 bytes");
 _Static_assert((sizeof(FlashRecord) % 4) == 0, "word aligned");
 
 #define REC_COUNT   (STORE_FLASH_SIZE / sizeof(FlashRecord))
@@ -124,10 +123,16 @@ void storage_load(Settings *s, HighScores *hs)
     *hs = last->scores;
     s_seq = last->seq;
   }
+  else if (s_next > 0u)
+  {
+    /* Sector contains old-format records; force a clean erase on next save */
+    s_next = REC_COUNT;
+  }
+  uint8_t m = s->mode < MODE_COUNT ? s->mode : 0;
   log_printf("[store] flash: %lu records, seq=%lu, best=%lu", (unsigned long)s_next,
-             (unsigned long)s_seq, (unsigned long)hs->top[0].score);
+             (unsigned long)s_seq, (unsigned long)hs->top[m][0].score);
 
-  /* backup registers hold the newest settings if they survived (reset/Standby) */
+  /* backup registers hold the newest settings if they survived a reset */
   Settings b = *s;
   if (unpack(power_bkp_read(BKP_REG_SETTINGS), &b))
   {

@@ -37,7 +37,6 @@ typedef enum
 typedef enum
 {
   CMD_INFO = 0,      /* print a diagnostics report on the UART                 */
-  CMD_STANDBY,       /* enter Standby now                                      */
   CMD_CLEAR_SCORES
 } InCommand;
 
@@ -82,7 +81,6 @@ typedef enum
   FB_GO,
   FB_NEW_RECORD,
   FB_STARTUP,
-  FB_STANDBY,
   FB_TEST_BUZZER,
   FB_TEST_MOTOR,
   FB_STOP_ALL,
@@ -90,9 +88,18 @@ typedef enum
 } FeedbackEvent;
 
 /* ---------------- Settings / high scores ---------------------------------- */
-typedef enum { MODE_CLASSIC = 0, MODE_OBSTACLES, MODE_COUNT } GameMode;
+typedef enum { MODE_CLASSIC = 0, MODE_OBSTACLES, MODE_WRAP, MODE_CAMPAIGN, MODE_COUNT } GameMode;
 typedef enum { LEVEL_EASY = 0, LEVEL_NORMAL, LEVEL_HARD, LEVEL_COUNT } Level;
-typedef enum { THEME_NEON = 0, THEME_NOKIA, THEME_COUNT } ThemeId;
+typedef enum {
+  THEME_NEON = 0,
+  THEME_NOKIA,
+  THEME_FOREST,
+  THEME_CYBER,
+  THEME_LAVA,
+  THEME_OCEAN,
+  THEME_AMBER,
+  THEME_COUNT
+} ThemeId;
 typedef enum { FBMODE_ALL = 0, FBMODE_VIBE, FBMODE_MUTE, FBMODE_COUNT } FeedbackMode;
 typedef enum { CTRL_JOYSTICK = 0, CTRL_TILT, CTRL_COUNT } ControlMode;
 
@@ -118,7 +125,7 @@ typedef struct
 
 typedef struct
 {
-  ScoreEntry top[HS_COUNT];
+  ScoreEntry top[MODE_COUNT][HS_COUNT];
 } HighScores;
 
 /* ---------------- Diagnostics snapshot (filled by the platform) ----------- */
@@ -140,7 +147,6 @@ typedef struct
   uint8_t  frame_ms;
   uint32_t uptime_s;
   uint32_t boot_count;
-  uint32_t standby_count;
   uint32_t flash_seq;             /* sequence number of the last flash record */
   uint8_t  reset_cause;           /* see BootInfo                             */
 } DiagInfo;
@@ -151,8 +157,7 @@ typedef enum
   BOOT_POWER_ON = 0,
   BOOT_PIN_RESET,
   BOOT_SOFTWARE,
-  BOOT_WATCHDOG,
-  BOOT_STANDBY_WAKE
+  BOOT_WATCHDOG
 } BootCause;
 
 #endif /* APP_TYPES_H */

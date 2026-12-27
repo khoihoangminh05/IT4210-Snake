@@ -13,6 +13,6 @@
 void feedback_init_hw(void);
 void feedback_task(void *argument);
 void feedback_set_mode(uint8_t mode);  /* FeedbackMode */
-void feedback_all_off(void);           /* immediate, used before Standby */
+void feedback_all_off(void);
 
 #endif /* FEEDBACK_H */

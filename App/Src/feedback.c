@@ -33,20 +33,20 @@ static const Step P_HIT_WALL[]   = { {350, 100, LED_R, 180}, {220, 100, LED_R, 2
 static const Step P_HIT_SELF[]   = { {440, 90, LED_R, 180}, {0, 0, LED_R, 40}, {349, 90, LED_R, 220},
                                      {262, 0, LED_R, 300}, END };
 static const Step P_HIT_OBST[]   = { {300, 100, LED_R, 120}, {0, 0, LED_R, 40}, {200, 100, LED_R, 300}, END };
-static const Step P_EAT_FOOD[]   = { {1200, 55, LED_G, 60}, {0, 0, LED_G, 40}, END };
-static const Step P_EAT_BONUS[]  = { {1046, 75, LED_G, 80}, {1568, 75, 0, 80}, {0, 0, LED_G, 80}, END };
+static const Step P_EAT_FOOD[]   = { {1200, 100, LED_G, 60}, {0, 65, LED_G, 60}, END };
+static const Step P_EAT_BONUS[]  = { {1046, 100, LED_G, 80}, {0, 0, 0, 35}, {1568, 100, LED_G, 95},
+                                     {0, 0, LED_G, 50}, END };
 static const Step P_BONUS[]      = { {1568, 0, LED_G, 40}, {2093, 0, 0, 40}, END };
-static const Step P_NEAR_WALL[]  = { {1800, 25, 0, 25}, {0, 25, 0, 35}, END };
+static const Step P_NEAR_WALL[]  = { {1800, 100, 0, 40}, {0, 25, 0, 50}, END };
 static const Step P_MENU_MOVE[]  = { {1500, 0, 0, 8}, END };
 static const Step P_MENU_CLICK[] = { {2000, 20, 0, 22}, END };
 static const Step P_PAUSE[]      = { {880, 0, 0, 60}, {660, 0, 0, 70}, END };
 static const Step P_RESUME[]     = { {660, 0, 0, 60}, {880, 0, 0, 70}, END };
-static const Step P_COUNTDOWN[]  = { {880, 30, 0, 90}, END };
-static const Step P_GO[]         = { {1760, 60, LED_G, 220}, END };
+static const Step P_COUNTDOWN[]  = { {880, 50, 0, 90}, END };
+static const Step P_GO[]         = { {1760, 80, LED_G, 180}, END };
 static const Step P_RECORD[]     = { {523, 0, LED_G, 110}, {659, 0, 0, 110}, {784, 0, LED_G, 110},
                                      {1046, 60, LED_G, 300}, END };
 static const Step P_STARTUP[]    = { {523, 0, 0, 70}, {784, 0, 0, 70}, {1046, 40, LED_G, 130}, END };
-static const Step P_STANDBY[]    = { {784, 0, 0, 90}, {523, 0, 0, 90}, {392, 0, 0, 180}, END };
 static const Step P_TEST_BUZ[]   = { {262, 0, 0, 140}, {294, 0, 0, 140}, {330, 0, 0, 140}, {349, 0, 0, 140},
                                      {392, 0, 0, 140}, {440, 0, 0, 140}, {494, 0, 0, 140}, {523, 0, LED_G, 280}, END };
 static const Step P_TEST_MOT[]   = { {0, 30, 0, 300}, {0, 0, 0, 150}, {0, 60, 0, 300}, {0, 0, 0, 150},
@@ -75,7 +75,6 @@ static const Pattern PATTERNS[FB_COUNT] = {
   [FB_GO]           = { P_GO, 4, 0 },
   [FB_NEW_RECORD]   = { P_RECORD, 8, 0 },
   [FB_STARTUP]      = { P_STARTUP, 6, 0 },
-  [FB_STANDBY]      = { P_STANDBY, 8, 0 },
   [FB_TEST_BUZZER]  = { P_TEST_BUZ, 7, 1 },
   [FB_TEST_MOTOR]   = { P_TEST_MOT, 7, 1 },
 };
@@ -105,7 +104,17 @@ static void out_buzzer(uint16_t f)
 static void out_motor(uint8_t pct)
 {
   uint32_t arr = __HAL_TIM_GET_AUTORELOAD(&htim4);
-  __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_2, (arr + 1u) * pct / 100u);
+  if (pct == 0u)
+  {
+    __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_2, 0u);
+    return;
+  }
+  if (pct > 100u)
+  {
+    pct = 100u;
+  }
+  uint32_t duty = MOTOR_MIN_DUTY + ((100u - MOTOR_MIN_DUTY) * pct) / 100u;
+  __HAL_TIM_SET_COMPARE(&htim4, TIM_CHANNEL_2, (arr + 1u) * duty / 100u);
 }
 
 static void out_led(uint8_t led)

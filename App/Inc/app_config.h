@@ -61,20 +61,21 @@
  * 0 = active buzzer (fixed tone, only on/off: patterns play as beep rhythms) */
 #define BUZZER_PASSIVE      1
 
+/* ---- Vibration motor module ----
+ * Real ERM coin motors need ~60-70 % duty to overcome static friction and start
+ * spinning. Any non-zero pattern duty (1..100 %) is mapped to
+ * [MOTOR_MIN_DUTY .. 100 %] so light events still spin up reliably.        */
+#define MOTOR_MIN_DUTY      68
+
 /* ---------------- Tilt control (on-board gyro, rate based "flick") --------- */
 #define TILT_THRESHOLD_DPS  120     /* angular rate that counts as a flick    */
 #define TILT_REFRACTORY_MS  280
 #define TILT_SWAP_XY        0
-#define TILT_INVERT_X       0
+#define TILT_INVERT_X       1       /* dip top edge -> UP, dip bottom -> DOWN */
 #define TILT_INVERT_Y       0
 
 /* ---------------- Touch -------------------------------------------------- */
 #define SWIPE_MIN_PX        28
-
-/* ---------------- Power management (chapter 6.1 / Lab 3) ------------------- */
-#define STANDBY_TIMEOUT_MS  60000   /* idle on menu/pause/game over -> Standby */
-#define STANDBY_WARN_MS     10000   /* show a countdown during the last 10 s   */
-#define B1_LONG_STANDBY     1       /* long press on B1 in a menu = Standby now */
 
 /* ---------------- Rendering ---------------------------------------------- */
 #define FRAME_MS            16      /* ~60 FPS, paced by LTDC vertical blank  */

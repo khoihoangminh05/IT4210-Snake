@@ -25,6 +25,10 @@
 #define SNK_EVT_SPEED_UP      (1u << 6)
 #define SNK_EVT_DIED          (1u << 7)
 #define SNK_EVT_WON           (1u << 8)
+#define SNK_EVT_STAGE_CLEAR   (1u << 9)   /* campaign: advanced to next maze   */
+
+#define CAMPAIGN_STAGES       5u
+#define STAGE_CLEAR_BONUS     50u
 
 typedef enum { SNK_RUNNING = 0, SNK_DEAD, SNK_WON } SnakeStatus;
 typedef enum { DEATH_NONE = 0, DEATH_WALL, DEATH_SELF, DEATH_OBSTACLE } DeathReason;
@@ -72,6 +76,9 @@ typedef struct
   uint8_t  mode;                 /* GameMode                                  */
   uint8_t  level;                /* Level                                     */
   uint8_t  layout;               /* obstacle layout index                     */
+  uint8_t  stage;                /* campaign stage: 0 .. CAMPAIGN_STAGES - 1  */
+  uint8_t  stage_foods;          /* foods eaten in current campaign stage     */
+  uint8_t  stage_goal;           /* foods needed to clear current stage       */
   uint8_t  status;               /* SnakeStatus                               */
   uint8_t  death;                /* DeathReason                               */
   Cell     crash;                /* cell the head tried to enter              */
@@ -100,6 +107,7 @@ uint8_t  snake_progress(const SnakeGame *g);         /* 0..255 toward next step 
 int      snake_is_body(const SnakeGame *g, int x, int y);
 int      snake_is_obstacle(const SnakeGame *g, int x, int y);
 uint16_t snake_base_speed(Level level);
+const char *snake_stage_name(uint8_t stage);
 
 /* Food straight ahead within n cells (used for the tongue animation) */
 int      snake_food_ahead(const SnakeGame *g, int n);

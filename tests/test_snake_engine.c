@@ -323,6 +323,70 @@ static void test_win(void)
   CHECK(g.status == SNK_WON && g.length == 5);
 }
 
+static void test_wrap_mode(void)
+{
+  SnakeGame g;
+  new_game(&g, MODE_WRAP, LEVEL_NORMAL);
+  park_food(&g, 10, 0);
+
+  /* cross right edge (x = GRID_COLS - 1 -> x = 0) */
+  for (int i = 0; i < GRID_COLS - 6; i++)
+  {
+    uint32_t e = snake_step(&g);
+    CHECK((e & SNK_EVT_DIED) == 0);
+    CHECK(g.near_wall == 0);
+  }
+  CHECK(snake_segment(&g, 0).x == 0);
+  CHECK(g.status == SNK_RUNNING);
+
+  /* turn UP and cross top edge (y = 0 -> y = GRID_ROWS - 1) */
+  CHECK(snake_set_dir(&g, DIR_UP));
+  for (int i = 0; i < 12; i++)
+  {
+    uint32_t e = snake_step(&g);
+    CHECK((e & SNK_EVT_DIED) == 0);
+  }
+  CHECK(snake_segment(&g, 0).y == GRID_ROWS - 1);
+  CHECK(snake_validate(&g));
+}
+
+static void test_campaign_mode(void)
+{
+  SnakeGame g;
+  new_game(&g, MODE_CAMPAIGN, LEVEL_NORMAL);
+  CHECK(g.stage == 0 && g.stage_goal == 6);
+
+  for (uint8_t s = 0; s < CAMPAIGN_STAGES; s++)
+  {
+    CHECK(g.stage == s);
+    CHECK(snake_validate(&g));
+    uint8_t goal = g.stage_goal;
+    for (uint8_t f = 0; f < goal; f++)
+    {
+      Cell next;
+      CHECK(snake_next_cell(&g, &next));
+      g.food = next;
+      g.has_food = 1;
+      uint32_t e = snake_step(&g);
+      CHECK(e & SNK_EVT_ATE_FOOD);
+      if (f + 1u == goal)
+      {
+        if (s + 1u < CAMPAIGN_STAGES)
+        {
+          CHECK(e & SNK_EVT_STAGE_CLEAR);
+          CHECK(g.stage == s + 1u);
+          CHECK(g.status == SNK_RUNNING);
+        }
+        else
+        {
+          CHECK(e & SNK_EVT_WON);
+          CHECK(g.status == SNK_WON);
+        }
+      }
+    }
+  }
+}
+
 int main(void)
 {
   printf("snake_engine unit tests (grid %dx%d)\n", GRID_COLS, GRID_ROWS);
@@ -343,6 +407,8 @@ int main(void)
   RUN(test_update_timing);
   RUN(test_validate_detects_corruption);
   RUN(test_win);
+  RUN(test_wrap_mode);
+  RUN(test_campaign_mode);
   printf("\n%d checks passed, %d failed\n", g_pass, g_fail);
   return g_fail ? 1 : 0;
 }

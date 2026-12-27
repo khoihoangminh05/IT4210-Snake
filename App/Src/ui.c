@@ -172,11 +172,21 @@ static void draw_hud(const AppCore *a)
   int bpop = a->fx_bonus_t0 && (a->now - a->fx_bonus_t0) < 400u;
   gfx_text(7, 17, buf, &Font24, bpop ? T->bonus : (pop ? T->accent : T->hud_text), 1);
 
-  uint32_t best = a->scores.top[0].score;
-  int beating = g->score > best;
-  gfx_text(102, 4, beating ? "BEST!" : "BEST", &Font12, beating ? T->bonus : T->hud_label, 1);
-  snprintf(buf, sizeof(buf), "%lu", (unsigned long)(beating ? g->score : best));
-  gfx_text(101, 19, buf, &Font20, beating ? T->bonus : T->hud_text, 1);
+  if (g->mode == MODE_CAMPAIGN)
+  {
+    snprintf(buf, sizeof(buf), "STG %u/%u", (unsigned)(g->stage + 1u), (unsigned)CAMPAIGN_STAGES);
+    gfx_text(102, 4, buf, &Font12, T->accent, 1);
+    snprintf(buf, sizeof(buf), "%u/%u", (unsigned)g->stage_foods, (unsigned)g->stage_goal);
+    gfx_text(101, 19, buf, &Font20, T->hud_text, 1);
+  }
+  else
+  {
+    uint32_t best = a->scores.top[g->mode < MODE_COUNT ? g->mode : 0][0].score;
+    int beating = g->score > best;
+    gfx_text(102, 4, beating ? "BEST!" : "BEST", &Font12, beating ? T->bonus : T->hud_label, 1);
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)(beating ? g->score : best));
+    gfx_text(101, 19, buf, &Font20, beating ? T->bonus : T->hud_text, 1);
+  }
 
   /* speed indicator: five little bars */
   int lvl = (snake_base_speed((Level)g->level) - g->step_ms) / SPEED_STEP_MS;
@@ -255,45 +265,42 @@ static uint16_t seg_color(int i, int len)
   return (i & 1) ? gfx_mix(c, BLACK, 28) : c;          /* subtle stripes */
 }
 
-static void draw_snake(const AppCore *a, int live)
+static inline int abs_i(int v) { return v < 0 ? -v : v; }
+
+static Dir opposite_dir(Dir d)
 {
-  const SnakeGame *g = &a->game;
-  const int len = g->length;
-  int off = 0;
-  Cell next;
-  int can_move = live && g->status == SNK_RUNNING && snake_next_cell(g, &next) &&
-                 !snake_is_obstacle(g, next.x, next.y);
-  if (can_move)
+  switch (d)
   {
-    off = (snake_progress(g) * CELL_PX) / 256;
+    case DIR_RIGHT: return DIR_LEFT;
+    case DIR_LEFT:  return DIR_RIGHT;
+    case DIR_DOWN:  return DIR_UP;
+    default:        return DIR_DOWN;
   }
+}
 
-  /* body, tail first so that the head ends up on top */
-  for (int i = len - 1; i >= 1; i--)
+/* Draw the tail cell sliding out through an edge by `off` pixels */
+static void seg_rect_retract_edge(int cx, int cy, Dir d_exit, int off, uint16_t c)
+{
+  int x = cell_x(cx) + 1, y = cell_y(cy) + 1, w = CELL_PX - 2, h = CELL_PX - 2;
+  int rem = CELL_PX - off;
+  if (rem <= 0) return;
+  switch (d_exit)
   {
-    Cell older = snake_segment(g, (uint16_t)i);
-    Cell newer = snake_segment(g, (uint16_t)(i - 1));
-    int ext = CELL_PX;
-    if (i == len - 1 && can_move && g->grow == 0)
-    {
-      ext = CELL_PX - off;                              /* tail retracts  */
-    }
-    seg_rect(newer.x, newer.y, dir_between(newer, older), ext, seg_color(i, len));
+    case DIR_RIGHT: x += off; w = rem; break;
+    case DIR_LEFT:  x -= 1;   w = rem; break;
+    case DIR_DOWN:  y += off; h = rem; break;
+    case DIR_UP:    y -= 1;   h = rem; break;
+    default: break;
   }
+  gfx_fill(x, y, w, h, c);
+}
 
-  /* head */
-  Cell h = snake_segment(g, 0);
-  Dir d = (g->status == SNK_RUNNING) ? snake_next_dir(g) : g->dir;
+static void draw_head_at(const AppCore *a, const SnakeGame *g, int hx, int hy, Dir d, int dead)
+{
   int fx, fy;
   dir_vec(d, &fx, &fy);
   int sx = -fy, sy = fx;                                /* side vector     */
-  if (can_move)
-  {
-    seg_rect(h.x, h.y, d, off, T->snake_head);
-  }
-  int hx = cell_x(h.x) + fx * off, hy = cell_y(h.y) + fy * off;
   uint16_t hc = T->snake_head;
-  int dead = (g->status == SNK_DEAD);
   if (dead && ((a->now - a->fx_crash_t0) / 90u) & 1u)
   {
     hc = T->border_hit;
@@ -332,6 +339,82 @@ static void draw_snake(const AppCore *a, int live)
   }
 }
 
+static void draw_snake(const AppCore *a, int live)
+{
+  const SnakeGame *g = &a->game;
+  const int len = g->length;
+  int off = 0;
+  Cell h = snake_segment(g, 0);
+  Cell next;
+  int can_move = live && g->status == SNK_RUNNING && snake_next_cell(g, &next) &&
+                 !snake_is_obstacle(g, next.x, next.y);
+  int next_wraps = can_move && (abs_i((int)next.x - (int)h.x) > 1 || abs_i((int)next.y - (int)h.y) > 1);
+  if (can_move)
+  {
+    off = (snake_progress(g) * CELL_PX) / 256;
+  }
+
+  /* clip strictly to the inner playfield so wrapping segments never bleed onto the border */
+  gfx_set_clip(FIELD_X0 + ox, FIELD_Y0 + oy,
+               FIELD_X0 + GRID_COLS * CELL_PX + ox, FIELD_Y0 + GRID_ROWS * CELL_PX + oy);
+
+  /* body, tail first so that the head ends up on top */
+  for (int i = len - 1; i >= 1; i--)
+  {
+    Cell older = snake_segment(g, (uint16_t)i);
+    Cell newer = snake_segment(g, (uint16_t)(i - 1));
+    int wrapped = (abs_i((int)newer.x - (int)older.x) > 1) || (abs_i((int)newer.y - (int)older.y) > 1);
+    if (wrapped)
+    {
+      uint16_t c = seg_color(i, len);
+      Dir d_exit;
+      if (older.x == GRID_COLS - 1 && newer.x == 0)      d_exit = DIR_RIGHT;
+      else if (older.x == 0 && newer.x == GRID_COLS - 1) d_exit = DIR_LEFT;
+      else if (older.y == GRID_ROWS - 1 && newer.y == 0) d_exit = DIR_DOWN;
+      else                                               d_exit = DIR_UP;
+
+      seg_rect(newer.x, newer.y, opposite_dir(d_exit), CELL_PX, c);
+      if (i == len - 1 && can_move && g->grow == 0)
+      {
+        seg_rect_retract_edge(older.x, older.y, d_exit, off, c);
+      }
+      else
+      {
+        seg_rect(older.x, older.y, d_exit, CELL_PX, c);
+      }
+      continue;
+    }
+    int ext = CELL_PX;
+    if (i == len - 1 && can_move && g->grow == 0)
+    {
+      ext = CELL_PX - off;                              /* tail retracts  */
+    }
+    seg_rect(newer.x, newer.y, dir_between(newer, older), ext, seg_color(i, len));
+  }
+
+  /* head */
+  Dir d = (g->status == SNK_RUNNING) ? snake_next_dir(g) : g->dir;
+  int fx, fy;
+  dir_vec(d, &fx, &fy);
+  int dead = (g->status == SNK_DEAD);
+  if (can_move)
+  {
+    seg_rect(h.x, h.y, d, off, T->snake_head);
+  }
+  int hx = cell_x(h.x) + fx * off, hy = cell_y(h.y) + fy * off;
+  draw_head_at(a, g, hx, hy, d, dead);
+
+  /* when wrapping across an edge, draw the emerging head simultaneously on the opposite side */
+  if (next_wraps && off > 0)
+  {
+    int hx2 = cell_x(next.x) - fx * (CELL_PX - off);
+    int hy2 = cell_y(next.y) - fy * (CELL_PX - off);
+    draw_head_at(a, g, hx2, hy2, d, dead);
+  }
+
+  gfx_set_clip(0, HUD_H, GFX_W, GFX_H);
+}
+
 static void draw_field(AppCore *a, uint16_t *bg, int live)
 {
   const SnakeGame *g = &a->game;
@@ -368,8 +451,25 @@ static void draw_field(AppCore *a, uint16_t *bg, int live)
     bc = gfx_mix(T->border, T->border_warn, (uint8_t)(140 + gfx_tri(a->now, 400, 115)));
   }
   gfx_rect(ox, HUD_H + oy, GFX_W, GFX_H - HUD_H, BORDER_PX, bc);
-  gfx_rect(ox + BORDER_PX - 1, HUD_H + oy + BORDER_PX - 1, GFX_W - 2 * (BORDER_PX - 1),
-           GFX_H - HUD_H - 2 * (BORDER_PX - 1), 1, gfx_mix(bc, WHITE, 90));
+  if (g->mode == MODE_WRAP)
+  {
+    /* dashed notches indicate pass-through edges */
+    for (int x = BORDER_PX; x < GFX_W - BORDER_PX; x += 12)
+    {
+      gfx_fill(x + ox, HUD_H + oy, 6, BORDER_PX, T->grid_a);
+      gfx_fill(x + ox, GFX_H - BORDER_PX + oy, 6, BORDER_PX, T->grid_a);
+    }
+    for (int y = HUD_H + BORDER_PX; y < GFX_H - BORDER_PX; y += 12)
+    {
+      gfx_fill(ox, y + oy, BORDER_PX, 6, T->grid_a);
+      gfx_fill(GFX_W - BORDER_PX + ox, y + oy, BORDER_PX, 6, T->grid_a);
+    }
+  }
+  else
+  {
+    gfx_rect(ox + BORDER_PX - 1, HUD_H + oy + BORDER_PX - 1, GFX_W - 2 * (BORDER_PX - 1),
+             GFX_H - HUD_H - 2 * (BORDER_PX - 1), 1, gfx_mix(bc, WHITE, 90));
+  }
 
   if (g->has_food)
   {
@@ -407,12 +507,7 @@ static void draw_splash(AppCore *a)
   wave_snake(a->now, 158, 12);
   gfx_text_c(GFX_W / 2, 186, "IT4210 EMBEDDED SYSTEMS", &Font12, T->text, 1);
   gfx_text_c(GFX_W / 2, 202, "STM32F429I-DISC1 + FreeRTOS", &Font12, T->text_dim, 1);
-  gfx_text_c(GFX_W / 2, 236, app_boot_name(a->boot_cause), &Font12,
-             a->boot_cause == BOOT_STANDBY_WAKE ? T->good : T->accent, 1);
-  if (a->restored)
-  {
-    gfx_text_c(GFX_W / 2, 252, "PAUSED GAME FOUND", &Font12, T->bonus, 1);
-  }
+  gfx_text_c(GFX_W / 2, 236, app_boot_name(a->boot_cause), &Font12, T->accent, 1);
   int w = (int)(t > 1600u ? 160u : t / 10u);
   gfx_rrect(40, 280, 160, 8, 4, T->panel);
   gfx_rrect(40, 280, w < 8 ? 8 : w, 8, 4, T->accent);
@@ -479,16 +574,7 @@ static void draw_menu(AppCore *a)
     }
   }
 
-  uint32_t idle = app_idle_ms(a);
-  if (idle + STANDBY_WARN_MS >= STANDBY_TIMEOUT_MS)
-  {
-    snprintf(buf, sizeof(buf), "STANDBY IN %lus", (unsigned long)((STANDBY_TIMEOUT_MS - idle + 999u) / 1000u));
-    gfx_text_c(GFX_W / 2, 302, buf, &Font12, T->border_warn, 1);
-  }
-  else
-  {
-    gfx_text_c(GFX_W / 2, 302, "JOY:MOVE SW:OK HOLD B1:SLEEP", &Font12, T->text_dim, 1);
-  }
+  gfx_text_c(GFX_W / 2, 302, "JOY:MOVE   SW / B1:OK", &Font12, T->text_dim, 1);
 }
 
 static void draw_play(AppCore *a, uint16_t *bg, int live)
@@ -513,7 +599,14 @@ static void draw_countdown(AppCore *a, uint16_t *bg)
   {
     gfx_text_c(GFX_W / 2, 182 - 24, "GO!", &Font24, T->good, 2);
   }
-  if (a->restored == 0 && a->game.steps == 0)
+  if (a->game.mode == MODE_CAMPAIGN)
+  {
+    char sbuf[28];
+    snprintf(sbuf, sizeof(sbuf), "STAGE %u/%u", (unsigned)(a->game.stage + 1u), (unsigned)CAMPAIGN_STAGES);
+    gfx_text_c(GFX_W / 2, 232, sbuf, &Font16, T->accent, 1);
+    gfx_text_c(GFX_W / 2, 252, snake_stage_name(a->game.stage), &Font12, T->text, 1);
+  }
+  else if (a->game.steps == 0)
   {
     gfx_text_c(GFX_W / 2, 236, app_level_name(a->game.level), &Font16, T->text, 1);
   }
@@ -539,16 +632,7 @@ static void draw_pause(AppCore *a, uint16_t *bg)
     }
     gfx_text_c(GFX_W / 2, y + 5, ITEMS[i], &Font16, sel ? T->select_text : T->text, 1);
   }
-  uint32_t idle = app_idle_ms(a);
-  if (idle + STANDBY_WARN_MS >= STANDBY_TIMEOUT_MS)
-  {
-    snprintf(buf, sizeof(buf), "STANDBY IN %lus", (unsigned long)((STANDBY_TIMEOUT_MS - idle + 999u) / 1000u));
-    gfx_text_c(GFX_W / 2, PAUSE_Y + PAUSE_H - 18, buf, &Font12, T->border_warn, 1);
-  }
-  else
-  {
-    gfx_text_c(GFX_W / 2, PAUSE_Y + PAUSE_H - 18, "HOLD B1 = STANDBY", &Font12, T->text_dim, 1);
-  }
+  gfx_text_c(GFX_W / 2, PAUSE_Y + PAUSE_H - 18, "B1:RESUME   SW:OK", &Font12, T->text_dim, 1);
 }
 
 static void draw_crash(AppCore *a, uint16_t *bg)
@@ -574,7 +658,7 @@ static void draw_gameover(AppCore *a, uint16_t *bg)
 
   int won = (g->status == SNK_WON);
   gfx_text_c(GFX_W / 2, OVER_Y + 12, won ? "YOU WIN!" : "GAME OVER", &Font24, won ? T->good : T->bad, 1);
-  const char *why = won ? "THE BOARD IS FULL" :
+  const char *why = won ? (g->mode == MODE_CAMPAIGN ? "ALL 5 STAGES CLEARED" : "THE BOARD IS FULL") :
                     g->death == DEATH_WALL ? "YOU HIT THE WALL" :
                     g->death == DEATH_SELF ? "YOU BIT YOURSELF" : "YOU HIT AN OBSTACLE";
   gfx_text_c(GFX_W / 2, OVER_Y + 40, why, &Font12, T->text_dim, 1);
@@ -592,7 +676,8 @@ static void draw_gameover(AppCore *a, uint16_t *bg)
   }
   else
   {
-    snprintf(buf, sizeof(buf), "BEST %lu", (unsigned long)a->scores.top[0].score);
+    snprintf(buf, sizeof(buf), "BEST %lu",
+             (unsigned long)a->scores.top[g->mode < MODE_COUNT ? g->mode : 0][0].score);
     gfx_text_c(GFX_W / 2, OVER_Y + 126, buf, &Font16, T->text_dim, 1);
   }
   snprintf(buf, sizeof(buf), "LEN %u  FOOD %u  %s", (unsigned)g->length, (unsigned)(g->foods + g->bonuses),
@@ -616,43 +701,49 @@ static void draw_scores(AppCore *a)
   static const uint16_t MEDAL[HS_COUNT] = {
     RGB565(0xFF, 0xC8, 0x2E), RGB565(0xC9, 0xD1, 0xE0), RGB565(0xD8, 0x8A, 0x4A)
   };
+  uint8_t mode = a->scores_mode < MODE_COUNT ? a->scores_mode : 0;
   char buf[40];
   gfx_clear(T->bg);
-  text_shadow_c(GFX_W / 2, 16, "HIGH SCORES", &Font20, T->accent, 1);
-  gfx_text_c(GFX_W / 2, 40, "SAVED IN INTERNAL FLASH", &Font12, T->text_dim, 1);
+  text_shadow_c(GFX_W / 2, 10, "HIGH SCORES", &Font20, T->accent, 1);
+
+  /* mode selector pill: < CLASSIC > */
+  gfx_rrect(24, 36, GFX_W - 48, 22, 8, T->panel_edge);
+  gfx_rrect(26, 38, GFX_W - 52, 18, 6, T->panel);
+  snprintf(buf, sizeof(buf), "< %s >", app_mode_name(mode));
+  gfx_text_c(GFX_W / 2, 41, buf, &Font12, T->accent, 1);
+
   for (int i = 0; i < HS_COUNT; i++)
   {
-    const ScoreEntry *e = &a->scores.top[i];
-    int y = 64 + i * 70;
-    panel(12, y, 216, 60, 10);
-    gfx_circle(42, y + 30, 17, MEDAL[i]);
-    gfx_circle(42, y + 30, 13, gfx_mix(MEDAL[i], WHITE, 60));
+    const ScoreEntry *e = &a->scores.top[mode][i];
+    int y = 66 + i * 68;
+    panel(12, y, 216, 58, 10);
+    gfx_circle(42, y + 29, 16, MEDAL[i]);
+    gfx_circle(42, y + 29, 12, gfx_mix(MEDAL[i], WHITE, 60));
     buf[0] = (char)('1' + i);
     buf[1] = 0;
-    gfx_text_c(42, y + 22, buf, &Font16, BLACK, 1);
+    gfx_text_c(42, y + 21, buf, &Font16, BLACK, 1);
     if (e->score == 0)
     {
-      gfx_text(72, y + 18, "---", &Font24, T->text_dim, 1);
+      gfx_text(72, y + 17, "---", &Font24, T->text_dim, 1);
       continue;
     }
     snprintf(buf, sizeof(buf), "%lu", (unsigned long)e->score);
-    gfx_text(72, y + 8, buf, &Font24, T->text, 1);
-    snprintf(buf, sizeof(buf), "%s %s LEN %u", app_level_name(e->level),
-             e->mode == MODE_OBSTACLES ? "OBST" : "CLASSIC", (unsigned)e->length);
-    gfx_text(72, y + 38, buf, &Font12, T->text_dim, 1);
+    gfx_text(72, y + 7, buf, &Font24, T->text, 1);
+    snprintf(buf, sizeof(buf), "%s  LEN %u", app_level_name(e->level), (unsigned)e->length);
+    gfx_text(72, y + 36, buf, &Font12, T->text_dim, 1);
   }
   if (a->clear_armed)
   {
     if (((a->now / 250u) & 1u) == 0u)
     {
-      gfx_text_c(GFX_W / 2, 284, "PRESS SW AGAIN TO CLEAR", &Font12, T->bad, 1);
+      gfx_text_c(GFX_W / 2, 280, "PRESS SW AGAIN TO CLEAR", &Font12, T->bad, 1);
     }
   }
   else
   {
-    gfx_text_c(GFX_W / 2, 284, "SW / B1 / TAP: BACK", &Font12, T->text_dim, 1);
+    gfx_text_c(GFX_W / 2, 280, "LEFT/RIGHT: MODE  SW: BACK", &Font12, T->text_dim, 1);
   }
-  gfx_text_c(GFX_W / 2, 302, "HOLD SW 1s: CLEAR", &Font12, T->text_dim, 1);
+  gfx_text_c(GFX_W / 2, 298, "HOLD SW 1s: CLEAR MODE", &Font12, T->text_dim, 1);
 }
 
 static const char *dir_name(uint8_t d)
@@ -752,8 +843,7 @@ static void draw_diag(AppCore *a)
   snprintf(buf, sizeof(buf), "UP %02lu:%02lu:%02lu  BOOT #%lu", up / 3600u, (up / 60u) % 60u, up % 60u,
            (unsigned long)d->boot_count);
   gfx_text(8, 228, buf, &Font12, T->text, 1);
-  snprintf(buf, sizeof(buf), "STANDBY #%lu  FLASH SEQ %lu", (unsigned long)d->standby_count,
-           (unsigned long)d->flash_seq);
+  snprintf(buf, sizeof(buf), "FLASH SEQ %lu", (unsigned long)d->flash_seq);
   gfx_text(8, 242, buf, &Font12, T->text, 1);
   snprintf(buf, sizeof(buf), "RESET: %s", app_boot_name(d->reset_cause));
   gfx_text(8, 256, buf, &Font12, T->text, 1);
@@ -772,32 +862,6 @@ static void draw_diag(AppCore *a)
     gfx_text_c(DIAG_BTN_X(i) + DIAG_BTN_W / 2, DIAG_BTN_Y + 8, BTNS[i], &Font12,
                sel ? T->select_text : T->text, 1);
   }
-}
-
-static void draw_standby(AppCore *a)
-{
-  uint32_t t = a->now - a->screen_t0;
-  gfx_clear(T->bg);
-  static const int16_t STARS[][2] = { {30, 40}, {200, 60}, {60, 150}, {190, 170}, {110, 30}, {20, 230}, {220, 250} };
-  for (unsigned i = 0; i < sizeof(STARS) / sizeof(STARS[0]); i++)
-  {
-    uint16_t c = ((t / 200u + i) & 1u) ? T->text : T->text_dim;
-    gfx_fill(STARS[i][0], STARS[i][1], 2, 2, c);
-  }
-  gfx_circle(116, 100, 28, T->bonus);
-  gfx_circle(130, 90, 24, T->bg);
-  text_shadow_c(GFX_W / 2, 148, "STANDBY", &Font24, T->text, 1);
-  gfx_text_c(GFX_W / 2, 186, "PRESS THE BLUE", &Font16, T->text_dim, 1);
-  gfx_text_c(GFX_W / 2, 204, "USER BUTTON (B1)", &Font16, T->accent, 1);
-  gfx_text_c(GFX_W / 2, 222, "TO WAKE UP", &Font16, T->text_dim, 1);
-  if (a->standby_keep)
-  {
-    gfx_text_c(GFX_W / 2, 250, "GAME KEPT IN BACKUP SRAM", &Font12, T->good, 1);
-  }
-  gfx_text_c(GFX_W / 2, 280, "ANY KEY: CANCEL", &Font12, T->text_dim, 1);
-  int w = (int)(t > 1600u ? 160u : t / 10u);
-  gfx_rrect(40, 300, 160, 6, 3, T->panel);
-  gfx_fill(40 + 3, 300, w > 6 ? w - 6 : 0, 6, T->bonus);
 }
 
 /* ======================================================================== */
@@ -822,7 +886,6 @@ void app_render(AppCore *a, uint16_t *fb, uint16_t *bg)
     case SCR_GAMEOVER:  draw_gameover(a, bg); break;
     case SCR_SCORES:    draw_scores(a); break;
     case SCR_DIAG:      draw_diag(a); break;
-    case SCR_STANDBY:   draw_standby(a); break;
     default:            gfx_clear(BLACK); break;
   }
   draw_toast(a);

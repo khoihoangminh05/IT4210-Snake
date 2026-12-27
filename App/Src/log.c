@@ -154,9 +154,7 @@ static void handle_key(uint8_t c)
     case 'd': case 'D': push_event(IN_DIR, DIR_RIGHT, 0); break;
     case ' ': case '\r': case 'e': push_event(IN_BTN, BTN_SW, 0); break;
     case 'b': case 'p': push_event(IN_BTN, BTN_B1, 0); break;
-    case 'B': push_event(IN_BTN, BTN_B1, IN_FLAG_LONG); break;
     case 'i': case 'h': case '?': push_event(IN_CMD, CMD_INFO, 0); break;
-    case 'z': push_event(IN_CMD, CMD_STANDBY, 0); break;
     case 'X': push_event(IN_CMD, CMD_CLEAR_SCORES, 0); break;
     default: break;
   }

@@ -26,7 +26,6 @@ uint32_t port_random(void) { rng_state = rng_state * 1103515245u + 12345u; retur
 void port_feedback(FeedbackEvent e) { if (log_file) fprintf(log_file, "%7u feedback %d\n", (unsigned)now_ms, (int)e); }
 void port_save(const Settings *s, const HighScores *hs) { (void)s; (void)hs; if (log_file) fprintf(log_file, "%7u save\n", (unsigned)now_ms); }
 void port_apply_settings(const Settings *s) { (void)s; }
-void port_enter_standby(const SnakeGame *g, const Settings *s) { (void)g; (void)s; if (log_file) fprintf(log_file, "%7u STANDBY\n", (unsigned)now_ms); }
 void port_log(const char *fmt, ...)
 {
   if (!log_file) return;
@@ -45,8 +44,8 @@ void port_get_diag(DiagInfo *d)
   d->gyro_ok = 1; d->gyro_id = 0xD3; d->gyro_dps[0] = 37; d->gyro_dps[1] = -142; d->gyro_dps[2] = 4;
   d->heap_free = 18432; d->heap_min = 17120;
   d->stack_free[0] = 1012; d->stack_free[1] = 301; d->stack_free[2] = 233; d->stack_free[3] = 402;
-  d->cpu_load = 23; d->uptime_s = 754; d->boot_count = 12; d->standby_count = 3; d->flash_seq = 41;
-  d->reset_cause = BOOT_STANDBY_WAKE;
+  d->cpu_load = 23; d->uptime_s = 754; d->boot_count = 12; d->flash_seq = 41;
+  d->reset_cause = BOOT_POWER_ON;
 }
 
 /* ---------------- helpers --------------------------------------------------- */
@@ -156,10 +155,14 @@ int main(int argc, char **argv)
   log_file = fopen(lp, "w");
 
   Settings s = { MODE_CLASSIC, LEVEL_NORMAL, THEME_NEON, FBMODE_ALL, CTRL_JOYSTICK, {0} };
-  HighScores hs = { { { 1230, 31, LEVEL_HARD, MODE_CLASSIC }, { 870, 24, LEVEL_NORMAL, MODE_OBSTACLES },
-                      { 420, 15, LEVEL_EASY, MODE_CLASSIC } } };
+  HighScores hs = {0};
+  hs.top[MODE_CLASSIC][0] = (ScoreEntry){ 1230, 31, LEVEL_HARD, MODE_CLASSIC };
+  hs.top[MODE_CLASSIC][1] = (ScoreEntry){  870, 24, LEVEL_NORMAL, MODE_CLASSIC };
+  hs.top[MODE_CLASSIC][2] = (ScoreEntry){  420, 15, LEVEL_EASY, MODE_CLASSIC };
+  hs.top[MODE_WRAP][0]    = (ScoreEntry){ 2100, 48, LEVEL_NORMAL, MODE_WRAP };
+  hs.top[MODE_CAMPAIGN][0]= (ScoreEntry){  950, 16, LEVEL_HARD, MODE_CAMPAIGN };
   now_ms = 1000;
-  app_init(&app, &s, &hs, BOOT_POWER_ON, NULL, now_ms);
+  app_init(&app, &s, &hs, BOOT_POWER_ON, now_ms);
   printf("rendering screens to %s\n", out_dir);
 
   run(900, 0);                     shot("01_splash");
@@ -195,10 +198,6 @@ int main(int argc, char **argv)
   run(200, 0);                     shot("12_diag");
   send(IN_BTN, BTN_B1, 0, 0, 0);
   run(50, 0);
-  app.last_input = now_ms - (STANDBY_TIMEOUT_MS - 6000);
-  run(50, 0);                      shot("13_menu_standby_warning");
-  run(6100, 0);
-  run(700, 0);                     shot("14_standby");
 
   /* Nokia theme + obstacles */
   app.screen = SCR_MENU;
@@ -206,7 +205,6 @@ int main(int argc, char **argv)
   app.settings.mode = MODE_OBSTACLES;
   app.settings.level = LEVEL_HARD;
   app.menu_sel = MI_THEME;
-  app.last_input = now_ms;
   run(50, 0);                      shot("15_menu_nokia");
   app.menu_sel = MI_PLAY;
   send(IN_BTN, BTN_SW, 0, 0, 0);
@@ -214,12 +212,6 @@ int main(int argc, char **argv)
   run(9000, 1);                    shot("16_play_nokia_obstacles");
   app.settings.theme = THEME_NEON;
   run(16, 1);                      shot("17_play_neon_obstacles");
-
-  /* wake-up from Standby with a restored game */
-  SnakeGame saved = app.game;
-  app_init(&app, &app.settings, &app.scores, BOOT_STANDBY_WAKE, &saved, now_ms);
-  run(800, 0);                     shot("18_splash_wake");
-  run(1000, 0);                    shot("19_restored_pause");
 
   if (log_file) fclose(log_file);
   return 0;

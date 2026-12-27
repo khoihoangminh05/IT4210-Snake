@@ -6,7 +6,7 @@
  *     A new record is written after the last one; the sector is erased only
  *     when it is full (~2700 saves), so the flash wears very slowly.
  *     Survives power removal.
- *   - RTC backup registers: settings + counters, survive Reset and Standby
+ *   - RTC backup registers: settings + counters, survive Reset
  *     (not power removal: VBAT is tied to VDD on the DISC1 board).
  *   StorageTask (BelowNormal) does the slow flash work (erase ~1-2 s).
  */

@@ -13,7 +13,7 @@ void      display_rtos_init(void);   /* creates the v-sync semaphore          */
 uint16_t *display_backbuffer(void);  /* buffer to draw the next frame into    */
 uint16_t *display_bgcache(void);     /* scratch buffer (playfield cache)      */
 void      display_swap(void);        /* show the back buffer at next v-blank  */
-void      display_off(void);         /* before Standby                        */
+void      display_off(void);
 void      display_ltdc_irq(void);    /* called from LTDC_IRQHandler           */
 
 #endif /* DISPLAY_H */

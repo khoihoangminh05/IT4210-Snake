@@ -34,8 +34,6 @@ static AppCore    s_app;
 static BootCause  s_boot;
 static Settings   s_settings;
 static HighScores s_scores;
-static SnakeGame  s_restored;
-static uint8_t    s_has_restored;
 
 /* ---------------- start-up (before the scheduler) ------------------------------ */
 void App_PreRtosInit(void)
@@ -44,25 +42,15 @@ void App_PreRtosInit(void)
   s_boot = power_boot_cause();
   power_backup_init();
   log_printf("==== IT4210 Snake (STM32F429I-DISC1, %lu MHz) ====", (unsigned long)(SystemCoreClock / 1000000u));
-  log_printf("[boot] cause=%u boot#%lu standby#%lu", (unsigned)s_boot,
-             (unsigned long)power_boot_count(), (unsigned long)power_standby_count());
+  log_printf("[boot] cause=%u boot#%lu", (unsigned)s_boot, (unsigned long)power_boot_count());
 
   storage_load(&s_settings, &s_scores);
-  if (s_boot == BOOT_STANDBY_WAKE)
-  {
-    s_has_restored = (uint8_t)power_snapshot_load(&s_restored);
-    log_printf("[boot] woke from Standby, paused game %s", s_has_restored ? "restored" : "none");
-  }
-  else
-  {
-    power_snapshot_clear();
-  }
 
   display_init();
   input_init_hw();
   feedback_init_hw();
   power_cpu_init();
-  log_printf("[boot] keys: w/a/s/d move, space=SW, b=B1, B=hold B1, i=info, z=standby");
+  log_printf("[boot] keys: w/a/s/d move, space=SW, b=B1, i=info");
 }
 
 /* ---------------- RTOS objects (MX_FREERTOS_Init, before the tasks run) -------- */
@@ -102,8 +90,7 @@ void StorageTask_Entry(void *argument)  { storage_task(argument); }
 void GameTask_Entry(void *argument)
 {
   (void)argument;
-  app_init(&s_app, &s_settings, &s_scores, s_boot, s_has_restored ? &s_restored : NULL,
-           osKernelGetTickCount());
+  app_init(&s_app, &s_settings, &s_scores, s_boot, osKernelGetTickCount());
 
   uint32_t fps_t0 = osKernelGetTickCount();
   uint32_t frames = 0;
@@ -146,7 +133,7 @@ void port_save(const Settings *s, const HighScores *hs)
   StorageMsg m;
   m.settings = *s;
   m.scores = *hs;
-  storage_bkp_settings_write(s);               /* instant, survives Standby */
+  storage_bkp_settings_write(s);               /* instant, survives reset */
   (void)osMessageQueuePut(g_storageQueue, &m, 0, 0);
 }
 
@@ -172,7 +159,6 @@ void port_get_diag(DiagInfo *d)
   d->frame_ms = s_app.frame_ms;
   d->uptime_s = osKernelGetTickCount() / 1000u;
   d->boot_count = power_boot_count();
-  d->standby_count = power_standby_count();
   d->flash_seq = storage_seq();
   d->reset_cause = (uint8_t)s_boot;
 }
@@ -193,9 +179,4 @@ void port_log(const char *fmt, ...)
   va_start(ap, fmt);
   log_vprintf(fmt, ap);
   va_end(ap);
-}
-
-void port_enter_standby(const SnakeGame *paused_game, const Settings *s)
-{
-  power_enter_standby(paused_game, s);
 }
