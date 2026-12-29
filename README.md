@@ -79,13 +79,13 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 |--:|--|--|--:|
 | 1 | Kit STM32F429I-DISC1 | Vi điều khiển, màn hình, cảm ứng, gyro | (mượn của lab) |
 | 2 | Module joystick KY-023 (2 trục + nút nhấn) | Điều khiển hướng đi | 15–25k |
-| 3 | Còi thụ động (passive buzzer) 5 V, hoặc module buzzer thụ động | Phát âm thanh / giai điệu (PWM) | 5–15k |
-| 4 | Module motor rung (động cơ rung + transistor + diode), hoặc motor rung 1027 + 2N2222/S8050 + diode 1N4148 + R 1 kΩ | Rung khi va chạm | 15–30k |
+| 3 | Module còi thụ động MH-FMD (3 chân VCC / I/O / GND, kích mức thấp), cấp 3 V | Phát âm thanh / giai điệu (PWM) | 5–15k |
+| 4 | Module motor rung (3 chân IN / VCC / GND: động cơ rung + transistor + diode), hoặc motor rung 1027 + 2N2222/S8050 + diode 1N4148 + R 1 kΩ | Rung khi va chạm | 15–30k |
 | 5 | Dây cắm (jumper) đực–cái / cái–cái, breadboard mini | Nối dây | 20–40k |
 | 6 | Cáp USB Mini-B (thường đi kèm kit) | Cấp nguồn, nạp code | – |
 | | **Tổng (ngoài kit)** | | **≈ 60–110k VNĐ** |
 
-> Lưu ý: dùng **còi thụ động**, không dùng còi chủ động. Còi chủ động chỉ kêu 1 tần số cố định nên không phát được giai điệu.
+> Lưu ý: dùng **còi thụ động**, không dùng còi chủ động. Còi chủ động chỉ kêu 1 tần số cố định nên không phát được giai điệu (nếu lỡ mua còi chủ động thì đặt `BUZZER_PASSIVE 0`). Module MH-FMD kêu khi chân I/O ở mức 0, nên VCC phải cấp **3 V** (cấp 5 V thì chân GPIO 3.3 V không tắt được còi); `BUZZER_ACTIVE_LOW 1` đảo PWM cho đúng.
 
 ## SƠ ĐỒ SCHEMATIC
 
@@ -306,11 +306,24 @@ Các trường hợp được kiểm thử:
 
 *(Nhóm bổ sung ảnh chụp mạch và video demo tại đây.)*
 
+Các tính năng đã kiểm tra trên kit thật (kit STM32F429I-DISC1 + joystick KY-023 + module còi MH-FMD + module motor rung):
+
+| Hạng mục | Kết quả |
+|--|--|
+| Joystick 4 hướng, nút SW, nút B1 | Đúng hướng, tâm đo được (2021, 2029) / 4095 |
+| **Đâm cạnh màn hình** | **Còi kêu + motor rung + LED đỏ + viền chớp đỏ** |
+| Còi phát giai điệu (nút BUZZER ở Diagnostics) | 8 nốt Đô → Đô cao, nghe rõ cao độ khác nhau |
+| Motor rung nhẹ khi ăn mồi / cận tường | Quay được nhờ `MOTOR_MIN_DUTY` |
+| Gyro (điều khiển bằng nghiêng kit) | Nhận chip I3G4250D (ID 0xD3) |
+| Lưu điểm cao qua reset / rút điện | Giữ nguyên (đọc lại từ Flash) |
+| Log UART khi còi/motor đang chạy | Sạch, không nhiễu |
+
 | Hạng mục đo | Kết quả |
 |--|--|
-| Kích thước firmware (-Og) | ~90 KB Flash, ~60 KB RAM (heap FreeRTOS 40 KB) |
-| FPS / thời gian vẽ 1 khung | *(đọc trên màn Diagnostics)* |
-| % CPU khi chơi / ở menu | *(đọc trên màn Diagnostics)* |
+| Kích thước firmware (-Og) | ~90 KB Flash, ~57 KB RAM tĩnh (gồm heap FreeRTOS 40 KB) |
+| FPS | 66 (khớp tần số quét của LCD ở clock điểm ảnh 6 MHz) |
+| % CPU khi chơi / ở menu | ~30–37 % / ~38 % (phần còn lại CPU ngủ bằng WFI) |
+| Heap FreeRTOS còn trống | ~26 KB / 40 KB |
 | Dòng tiêu thụ khi chơi / ở menu (đo qua jumper JP3 IDD) | *(mA)* |
 
 ### Vấn đề gặp phải khi chạy trên kit thật và cách khắc phục
