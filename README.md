@@ -53,10 +53,41 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 
 | STT | Họ tên | MSSV | Công việc |
 |--:|--|--|--|
-| 1 | Nguyễn Đình Đăng Dương | 20230022 | Cấu hình hệ thống (CubeMX), FreeRTOS, quản lý năng lượng, tích hợp (`app_tasks.c`, `power.c`) |
-| 2 | Hoàng Minh Khôi | 20230042 | Driver joystick, nút bấm, gyro, touch; còi và motor (`input.c`, `feedback.c`), mạch nối dây |
-| 3 | Nguyễn Ngọc Toàn | 20230073 | Lõi game, lưu trữ Flash, kiểm thử tự động (`snake_engine.c`, `storage.c`, `tests/`) |
-| 4 | Nguyễn Thanh Tú | 20230075 | Đồ hoạ và giao diện, theme, màn hình Diagnostics (`gfx.c`, `ui.c`, `display.c`, `theme.c`) |
+| 1 | Nguyễn Đình Đăng Dương | 20230022 | Cấu hình CubeMX và clock, kiến trúc FreeRTOS, tích hợp hệ thống, đo đạc và gỡ lỗi trên kit |
+| 2 | Hoàng Minh Khôi | 20230042 | Phần cứng và nối dây, đọc joystick (ADC + DMA), nút bấm và ngắt EXTI, còi và motor rung (PWM) |
+| 3 | Nguyễn Ngọc Toàn | 20230073 | Lõi game và máy trạng thái, lưu điểm cao vào Flash, kiểm thử tự động |
+| 4 | Nguyễn Thanh Tú | 20230075 | Đồ hoạ (LTDC + DMA2D), giao diện và 7 theme, chế độ Wrap / Campaign, tinh chỉnh motor và điều khiển nghiêng |
+
+### Phân chia công việc chi tiết
+
+**Nguyễn Đình Đăng Dương – Hệ thống và tích hợp**
+- Cấu hình chip bằng CubeMX (`IT4210-Snake.ioc`): cây clock 180 MHz, chọn chân, mức ưu tiên ngắt NVIC, TIM6 làm timebase cho HAL.
+- Thiết kế kiến trúc FreeRTOS: 4 task, 3 hàng đợi, mức ưu tiên và kích thước stack (`Core/Src/freertos.c`, `Core/Inc/FreeRTOSConfig.h`).
+- Viết lớp tích hợp: khởi động ứng dụng, tạo đối tượng RTOS, vòng lặp gameTask, lớp `port` nối lõi game với phần cứng (`App/Src/app_tasks.c`).
+- Log UART và lệnh điều khiển từ PC (`log.c`); đo % CPU, nguyên nhân reset, số lần khởi động (`power.c`); màn hình Diagnostics.
+- Đo FPS, CPU, heap trên kit thật; gỡ các lỗi phần cứng (jumper CN4, xung đột DMA giữa SDRAM và ADC, pixel clock sai gây 131 FPS).
+
+**Hoàng Minh Khôi – Phần cứng, đầu vào và phản hồi**
+- Chọn linh kiện, lắp mạch, lập bảng nối dây và quy ước màu dây; chọn chân không trùng với LCD, SDRAM, cảm ứng, gyro của kit.
+- Đọc joystick: ADC1 quét 2 kênh + DMA vòng, trung bình mẫu, hiệu chỉnh tâm, vùng chết có trễ (`input.c`).
+- Nút SW và B1: ngắt EXTI đánh thức inputTask, chống dội 30 ms, phân biệt bấm ngắn và nhấn giữ; đọc cảm ứng (I2C) và gyro (SPI).
+- Còi và motor: PWM trên TIM3 (đổi tần số để phát nốt) và TIM4 (đổi duty để chỉnh lực rung), các mẫu âm thanh và rung, LED báo (`feedback.c`).
+- Nạp và kiểm tra trên kit: hướng joystick, còi active-low, rung khi đâm tường.
+
+**Nguyễn Ngọc Toàn – Lõi game, lưu trữ và kiểm thử**
+- Luật chơi thuần C, không phụ thuộc phần cứng: di chuyển, ăn mồi, mồi thưởng, va chạm, tăng tốc theo thời gian thật (`snake_engine.c`).
+- Máy trạng thái ứng dụng: splash, menu, đếm ngược, chơi, tạm dừng, game over, bảng điểm, cài đặt (`app_core.c`).
+- Lưu điểm cao và cài đặt vào Flash sector 23: ghi nối tiếp, CRC32 phần cứng, an toàn khi mất điện giữa chừng (`storage.c`).
+- Bộ kiểm thử tự động chạy trên PC (285 phép thử) và chương trình tự chụp ảnh màn hình (`tests/`).
+
+**Nguyễn Thanh Tú – Đồ hoạ, giao diện và chế độ chơi**
+- Màn hình: double buffer trong SDRAM, đổi bộ đệm ở v-blank qua ngắt LTDC, tô và chép khối bằng DMA2D (`display.c`).
+- Thư viện vẽ và toàn bộ giao diện các màn hình (`gfx.c`, `ui.c`).
+- 7 theme màu: Neon, Nokia, Forest, Cyber, Lava, Ocean, Amber (`theme.c`).
+- Chế độ Wrap (xuyên tường) và Campaign (5 màn), bảng top 3 riêng cho từng chế độ.
+- Tinh chỉnh mức rung tối thiểu của motor và chiều điều khiển bằng nghiêng kit.
+
+**Cả nhóm:** thống nhất đề tài và kiến trúc, chạy thử trên kit, viết báo cáo, làm slide và quay video demo.
 
 ## MÔI TRƯỜNG HOẠT ĐỘNG
 
