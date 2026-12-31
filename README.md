@@ -76,7 +76,7 @@ Bài tập lớn môn **Hệ nhúng (IT4210)**, Trường CNTT&TT, ĐH Bách kho
 
 **Nguyễn Ngọc Toàn – Lõi game, lưu trữ và kiểm thử**
 - Luật chơi thuần C, không phụ thuộc phần cứng: di chuyển, ăn mồi, mồi thưởng, va chạm, tăng tốc theo thời gian thật (`snake_engine.c`).
-- Máy trạng thái ứng dụng: splash, menu, đếm ngược, chơi, tạm dừng, game over, bảng điểm, cài đặt (`app_core.c`).
+- Máy trạng thái ứng dụng: splash, menu, đếm ngược, chơi, tạm dừng, va chạm, game over, bảng điểm (`app_core.c`).
 - Lưu điểm cao và cài đặt vào Flash sector 23: ghi nối tiếp, CRC32 phần cứng, an toàn khi mất điện giữa chừng (`storage.c`).
 - Bộ kiểm thử tự động chạy trên PC (285 phép thử) và chương trình tự chụp ảnh màn hình (`tests/`).
 
